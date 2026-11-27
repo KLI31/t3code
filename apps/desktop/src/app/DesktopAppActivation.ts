@@ -388,9 +388,11 @@ export const make = Effect.gen(function* () {
             if (event.isMainFrame && !event.isSameDocument) dropRenderer(webContents);
           };
           webContents.on("did-start-navigation", onNavigation);
+          webContents.on("render-process-gone", onUnavailable);
           webContents.once("destroyed", onUnavailable);
           readyRenderers.set(webContents, () => {
             webContents.removeListener("did-start-navigation", onNavigation);
+            webContents.removeListener("render-process-gone", onUnavailable);
             webContents.removeListener("destroyed", onUnavailable);
           });
         } else {

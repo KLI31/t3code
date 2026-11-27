@@ -36,6 +36,7 @@ const make = Effect.gen(function* () {
   const pending: Array<readonly [channel: string, payload: unknown]> = [];
   // Ready app-window renderers, each with its listener cleanup.
   const listening = new Map<Electron.WebContents, () => void>();
+  let rendererHasListened = false;
 
   const stopListening = (webContents: Electron.WebContents) => {
     listening.get(webContents)?.();
@@ -62,6 +63,7 @@ const make = Effect.gen(function* () {
   const startListening = (webContents: Electron.WebContents) =>
     Effect.sync(() => {
       if (webContents.isDestroyed() || listening.has(webContents)) return;
+      rendererHasListened = true;
       const stop = () => stopListening(webContents);
       const onNavigation = (
         event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
@@ -79,11 +81,12 @@ const make = Effect.gen(function* () {
     });
 
   return DesktopWebLinks.of({
-    receive: Effect.fn("DesktopWebLinks.receive")(function (url) {
-      return Effect.suspend(() => {
-        pending.push([WEB_LINK_OPEN_CHANNEL, url]);
-        return flush;
-      });
+    receive: Effect.fn("DesktopWebLinks.receive")(function* (url) {
+      pending.push([WEB_LINK_OPEN_CHANNEL, url]);
+      yield* flush;
+      if (!rendererHasListened || Option.isSome(yield* electronWindow.main)) return;
+      // macOS fires `activate` only on reopen, not when a link opens the app.
+      yield* desktopWindow.activate.pipe(Effect.ignore);
     }),
     receiveQuickComposerLaunch: Effect.fn("DesktopWebLinks.receiveQuickComposerLaunch")(
       function (launch) {
