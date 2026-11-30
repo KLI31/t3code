@@ -15,8 +15,8 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { composerFloatingLayerProps } from "./composerEventScope";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ComposerPendingApprovalActionsProps {
   requestId: RuntimeRequestId;
@@ -101,10 +101,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
           </Button>
         );
         return option.warning ? (
-          <Tooltip key={option.decision}>
-            <TooltipTrigger render={button} />
-            <TooltipPopup side="top">{option.warning}</TooltipPopup>
-          </Tooltip>
+          <SharedTooltipTrigger key={option.decision} render={button} label={option.warning} />
         ) : (
           button
         );
@@ -120,19 +117,26 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             <EllipsisIcon />
           </MenuTrigger>
           <MenuPopup {...composerFloatingLayerProps} side="top" align="end" width="content">
-            {moreOptions.map((option) => (
-              <MenuItem
-                key={option.decision}
-                disabled={blocked}
-                aria-description={option.warning}
-                onClick={() => respond(option.decision)}
-              >
-                {option.warning ? <TriangleAlertIcon className="size-3 text-warning" /> : null}
-                <span className="min-w-0 whitespace-normal wrap-break-word">
-                  {optionLabel(option.label)}
-                </span>
-              </MenuItem>
-            ))}
+            {moreOptions.map((option) => {
+              const item = (
+                <MenuItem
+                  key={option.decision}
+                  disabled={blocked}
+                  aria-description={option.warning}
+                  onClick={() => respond(option.decision)}
+                >
+                  {option.warning ? <TriangleAlertIcon className="size-3 text-warning" /> : null}
+                  <span className="min-w-0 whitespace-normal wrap-break-word">
+                    {optionLabel(option.label)}
+                  </span>
+                </MenuItem>
+              );
+              return option.warning ? (
+                <SharedTooltipTrigger key={option.decision} render={item} label={option.warning} />
+              ) : (
+                item
+              );
+            })}
           </MenuPopup>
         </Menu>
       ) : null}
