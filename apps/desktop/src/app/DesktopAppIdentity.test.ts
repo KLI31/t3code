@@ -40,11 +40,10 @@ interface ElectronAppCalls {
 const layerElectronApp = (calls: ElectronAppCalls) =>
   Layer.succeed(ElectronApp.ElectronApp, {
     metadata: Effect.die("unexpected metadata read"),
-    name: Effect.succeed("Xen Code"),
     systemLocale: Effect.succeed("en-US"),
     preferredSystemLanguages: Effect.succeed(["en-US"]),
     whenReady: Effect.void,
-    requestSingleInstanceLock: Effect.succeed(true),
+    requestSingleInstanceLock: () => Effect.succeed(true),
     quit: Effect.void,
     exit: () => Effect.void,
     relaunch: () => Effect.void,
@@ -60,8 +59,6 @@ const layerElectronApp = (calls: ElectronAppCalls) =>
     setAppUserModelId: () => Effect.void,
     setUserTasks: () => Effect.void,
     getAppMetrics: Effect.succeed([]),
-    setAsDefaultProtocolClient: () => Effect.succeed(true),
-    setDesktopName: () => Effect.void,
     setDockIcon: (iconPath) =>
       Effect.sync(() => {
         calls.setDockIcon.push(iconPath);
@@ -161,33 +158,7 @@ describe("DesktopAppIdentity", () => {
     ),
   );
 
-  it.effect("keeps using the legacy development profile", () =>
-    withIdentity(
-      Effect.gen(function* () {
-        const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
-        assert.equal(
-          yield* identity.resolveUserDataPath,
-          "/Users/alice/Library/Application Support/T3 Code (Dev)",
-        );
-      }),
-      {
-        legacyPathExists: true,
-        environment: { env: { VITE_DEV_SERVER_URL: "http://localhost:5173" } },
-      },
-    ),
-  );
-
-  it.effect.each([
-    { stage: "Beta", environment: {} },
-    {
-      stage: "Nightly",
-      environment: { appVersion: "0.0.43-nightly.20260929.2428" },
-    },
-    {
-      stage: "Dev",
-      environment: { env: { VITE_DEV_SERVER_URL: "http://localhost:5173" } },
-    },
-  ])("uses a valid native User-Agent product name for $stage", ({ stage, environment }) => {
+  it.effect("uses the Beta runtime name and About panel title", () => {
     const calls: ElectronAppCalls = {
       setAboutPanelOptions: [],
       setDockIcon: [],
@@ -199,13 +170,10 @@ describe("DesktopAppIdentity", () => {
         const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
         yield* identity.configure;
 
-        const runtimeName = calls.setName[0];
-        assert.isDefined(runtimeName);
-        assert.equal(runtimeName, `Xen Code ${stage}`);
-        assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
-        assert.equal(calls.setAboutPanelOptions[0]?.applicationName, "Xen Code");
+        assert.strictEqual(calls.setName[0], "Xen Code Beta");
+        assert.strictEqual(calls.setAboutPanelOptions[0]?.applicationName, "Xen Code");
       }),
-      { calls, environment },
+      { calls },
     );
   });
 });

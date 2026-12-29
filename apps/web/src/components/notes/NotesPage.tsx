@@ -1,5 +1,6 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { AuthFilesystemWriteScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthFilesystemWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate } from "@tanstack/react-router";
 import { T, Var, useGT } from "gt-react";
 import {
@@ -50,10 +51,10 @@ export function NotesPage() {
   const chooseFolder = useChooseVaultFolder(environment?.environmentId ?? null);
   const gt = useGT();
   return (
-    <AppRouteModal label={gt("Notes")}>
+    <AppRouteModal label={gt`Notes`}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex min-h-12 shrink-0 items-center gap-1 border-b ps-5 pe-2">
-          <WorkspaceBreadcrumb ariaLabel={gt("Notes breadcrumb")} className="min-w-0 flex-1">
+          <WorkspaceBreadcrumb ariaLabel={gt`Notes breadcrumb`} className="min-w-0 flex-1">
             <WorkspaceBreadcrumbItem current>
               <h1>
                 <T>Notes</T>
@@ -64,8 +65,8 @@ export function NotesPage() {
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label={gt("Change notes folder")}
-              title={gt("Notes folder: {path}", { path: settings.notesVaultPath })}
+              aria-label={gt`Change notes folder`}
+              title={gt`Notes folder: ${{ path: settings.notesVaultPath }}`}
               onClick={() => void chooseFolder()}
             >
               <FolderOpenIcon />
@@ -74,13 +75,11 @@ export function NotesPage() {
           <AppRouteModalClose />
         </header>
         {environment === null || settings === undefined ? (
-          <NotesMessage title={gt("Connect an environment to see notes.")} />
+          <NotesMessage title={gt`Connect an environment to see notes.`} />
         ) : settings.notesVaultPath === "" ? (
           <NotesMessage
-            title={gt("No notes folder")}
-            description={gt(
-              "Choose an Obsidian vault or any folder of Markdown notes on this machine.",
-            )}
+            title={gt`No notes folder`}
+            description={gt`Choose an Obsidian vault or any folder of Markdown notes on this machine.`}
             showSettings
             onChooseFolder={chooseFolder}
           />
@@ -160,7 +159,7 @@ function NotesBrowser({ environmentId }: { environmentId: EnvironmentId }) {
   };
 
   if (list.error !== null && list.data === null) {
-    return <NotesMessage title={gt("Notes unavailable")} description={list.error} showSettings />;
+    return <NotesMessage title={gt`Notes unavailable`} description={list.error} showSettings />;
   }
 
   return (
@@ -178,16 +177,16 @@ function NotesBrowser({ environmentId }: { environmentId: EnvironmentId }) {
               size="sm"
               value={query}
               onValueChange={setQuery}
-              placeholder={gt("Search notes")}
-              aria-label={gt("Search notes")}
+              placeholder={gt`Search notes`}
+              aria-label={gt`Search notes`}
               spellCheck={false}
             />
             {canWrite ? (
               <Button
                 size="icon-sm"
                 variant="outline"
-                aria-label={gt("New note")}
-                title={gt("New note")}
+                aria-label={gt`New note`}
+                title={gt`New note`}
                 onClick={() => setNewNoteName("")}
               >
                 <PlusIcon />
@@ -215,8 +214,8 @@ function NotesBrowser({ environmentId }: { environmentId: EnvironmentId }) {
                 onBlur={() => {
                   if (newNoteName.trim() === "") setNewNoteName(null);
                 }}
-                placeholder={gt("Note name, then Enter")}
-                aria-label={gt("New note name")}
+                placeholder={gt`Note name, then Enter`}
+                aria-label={gt`New note name`}
                 spellCheck={false}
               />
             </form>
@@ -231,9 +230,7 @@ function NotesBrowser({ environmentId }: { environmentId: EnvironmentId }) {
             </div>
           ) : list.data.notes.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-              {searchQuery === ""
-                ? gt("No Markdown notes in this vault.")
-                : gt("No matching notes.")}
+              {searchQuery === "" ? gt`No Markdown notes in this vault.` : gt`No matching notes.`}
             </p>
           ) : (
             <ul className="px-1.5 pb-3">
@@ -341,13 +338,13 @@ function NoteView({
     if (!note.data) return;
     const fileName = path.split("/").at(-1) ?? path;
     addComposerFiles([new File([note.data.content], fileName, { type: "text/markdown" })]);
-    toastManager.add({ type: "success", title: gt("Added {fileName} to the chat", { fileName }) });
+    toastManager.add({ type: "success", title: gt`Added ${{ fileName }} to the chat` });
   };
   return (
     <>
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-6">
         <span className="sm:hidden">
-          <Button size="icon-sm" variant="ghost" aria-label={gt("Back to notes")} onClick={onBack}>
+          <Button size="icon-sm" variant="ghost" aria-label={gt`Back to notes`} onClick={onBack}>
             <ArrowLeftIcon />
           </Button>
         </span>
@@ -380,8 +377,8 @@ function NoteView({
               <Button
                 size="icon-sm"
                 variant="ghost"
-                aria-label={gt("Edit note")}
-                title={gt("Edit note")}
+                aria-label={gt`Edit note`}
+                title={gt`Edit note`}
                 onClick={() => onEditingChange(true)}
               >
                 <PencilIcon />
@@ -408,7 +405,7 @@ function NoteView({
               if (draft !== null) void save();
             }
           }}
-          aria-label={gt("Note content")}
+          aria-label={gt`Note content`}
           spellCheck={false}
           className="min-h-0 flex-1 resize-none bg-transparent px-4 py-6 font-mono text-sm leading-relaxed text-foreground outline-none sm:px-8"
         />

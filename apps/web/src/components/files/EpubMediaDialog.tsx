@@ -1,7 +1,12 @@
 import { useGT } from "gt-react";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "~/components/ui/dialog";
+import { focusFullscreenVideo } from "~/lib/videoFullscreenFocus";
 
 const localBlob = (src: string | null) => (src?.startsWith("blob:") ? src : undefined);
+
+function attachVideo(video: HTMLVideoElement | null) {
+  if (video) video.onfullscreenchange = () => focusFullscreenVideo(video);
+}
 
 export function EpubMediaDialog(props: {
   readonly media: HTMLMediaElement;
@@ -29,9 +34,9 @@ export function EpubMediaDialog(props: {
   ));
   const isVideo = media.localName === "video";
   const title =
-    media.title ||
-    media.getAttribute("aria-label") ||
-    (isVideo ? gt("Video preview") : gt("Audio preview"));
+    media.title.trim() ||
+    media.getAttribute("aria-label")?.trim() ||
+    (isVideo ? gt`Video preview` : gt`Audio preview`);
   return (
     <Dialog
       open
@@ -46,6 +51,7 @@ export function EpubMediaDialog(props: {
         <div className="px-4 pb-4">
           {isVideo ? (
             <video
+              ref={attachVideo}
               aria-label={title}
               className="max-h-[60dvh] w-full"
               controls

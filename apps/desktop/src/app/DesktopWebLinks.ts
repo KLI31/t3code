@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
-import type { DesktopQuickComposerLaunch } from "@t3tools/contracts";
+import type { DesktopQuickComposerLaunch } from "@t3tools/contracts/ipc";
 
 import { QUICK_COMPOSER_LAUNCH_CHANNEL, WEB_LINK_OPEN_CHANNEL } from "../ipc/channels.ts";
 

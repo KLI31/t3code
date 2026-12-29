@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import type { ChatBackgroundEffect } from "@t3tools/contracts";
+import type { ChatBackgroundEffect } from "@t3tools/contracts/settings";
 
 import { applyChatBackgroundEffect } from "./chatBackgroundEffects";
 
@@ -13,7 +13,9 @@ const MAX_EDGE = 2048;
 
 self.addEventListener("message", (event: MessageEvent<ChatBackgroundWorkerRequest>) => {
   void render(event.data).then(
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker takes no origin
     (result) => self.postMessage({ result }),
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker takes no origin
     (error: unknown) => self.postMessage({ error: String(error) }),
   );
 });

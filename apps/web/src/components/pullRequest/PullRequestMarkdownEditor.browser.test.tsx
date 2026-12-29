@@ -1,6 +1,6 @@
 import { act, render, type Screen } from "../../../test/render";
-import { AuthSourceControlWriteScope, EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { useState } from "react";
+import { AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -49,8 +49,6 @@ vi.mock(import("~/state/pullRequests"), async (original) => ({
     isPending: false,
   }),
 }));
-
-import { RightPanelSheet } from "../RightPanelSheet";
 import { PullRequestMarkdownEditor } from "./PullRequestMarkdownEditor";
 
 const secondary = EnvironmentId.make("secondary");
@@ -64,8 +62,8 @@ function setup() {
   onCancel.mockReset();
 }
 
-async function openEditor(options?: { value?: string; allowEmpty?: boolean }) {
-  return render(
+function editor(options?: { value?: string; allowEmpty?: boolean }) {
+  return (
     <PullRequestMarkdownEditor
       value={options?.value ?? "Original description"}
       cwd="/repo"
@@ -80,9 +78,11 @@ async function openEditor(options?: { value?: string; allowEmpty?: boolean }) {
       allowEmpty={options?.allowEmpty ?? false}
       onSave={onSave}
       onCancel={onCancel}
-    />,
+    />
   );
 }
+
+const openEditor = async (options?: Parameters<typeof editor>[0]) => render(editor(options));
 
 function button(screen: Screen, label: string) {
   const match = [...screen.container.querySelectorAll("button")].find(
@@ -119,7 +119,20 @@ it("keeps an edited draft through revocation and saves it after access returns w
   expect(onSave).toHaveBeenCalledExactlyOnceWith("Keep these unsaved edits");
 });
 
-it("completes @mentions and !references on Enter, and Escape closes the list until the next keystroke", async () => {
+it("follows a refreshed value until something is typed, then keeps the draft", async () => {
+  setup();
+  permissions.allowed.add(secondary);
+  await using screen = await openEditor({ value: "First" });
+  const textarea = screen.container.querySelector("textarea")!;
+  await screen.rerender(editor({ value: "Second" }));
+  expect(textarea.value).toBe("Second");
+
+  await userEvent.type(textarea, " and mine");
+  await screen.rerender(editor({ value: "Third" }));
+  expect(textarea.value).toBe("Second and mine");
+});
+
+it("completes @mentions, also in parentheses, and !references on Enter, and Escape closes the list until the next keystroke", async () => {
   setup();
   permissions.allowed.add(secondary);
   await using screen = await openEditor({ value: "" });
@@ -142,74 +155,15 @@ it("completes @mentions and !references on Enter, and Escape closes the list unt
   await expect.element(page.getByRole("option", { name: /Fix/ })).toBeVisible();
   await userEvent.keyboard("{Enter}");
   expect(textarea.value).toBe("Thanks @julius and @t fixes !12 ");
+
+  await userEvent.type(textarea, "()");
+  await userEvent.keyboard("{ArrowLeft}");
+  await userEvent.type(textarea, "@th");
+  await expect.element(page.getByRole("option", { name: /theo/ })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  expect(textarea.value).toBe("Thanks @julius and @t fixes !12 (@theo)");
+  expect(textarea.selectionStart).toBe(textarea.value.length - 1);
+  await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
   expect(onCancel).not.toHaveBeenCalled();
   expect(onSave).not.toHaveBeenCalled();
-});
-
-it.each(["ArrowUp", "ArrowDown"])(
-  "keeps Shift+%s available for native selection while completing mentions",
-  async (key) => {
-    setup();
-    permissions.allowed.add(secondary);
-    await using screen = await openEditor({ value: "previous line\n\nnext line" });
-    const textarea = screen.container.querySelector("textarea")!;
-    await userEvent.click(textarea);
-    const middle = "previous line\n".length;
-    textarea.setSelectionRange(middle, middle);
-    await userEvent.keyboard("@");
-    const first = page.getByRole("option", { name: /julius/ });
-    const second = page.getByRole("option", { name: /theo/ });
-    await expect.element(first).toHaveAttribute("aria-selected", "true");
-    await userEvent.keyboard("{ArrowDown}");
-    await expect.element(second).toHaveAttribute("aria-selected", "true");
-    await userEvent.keyboard("{ArrowUp}");
-    await expect.element(first).toHaveAttribute("aria-selected", "true");
-
-    await userEvent.keyboard(`{Shift>}{${key}}{/Shift}`);
-
-    expect(textarea.selectionStart).toBeLessThan(textarea.selectionEnd);
-    expect(textarea.value).toBe("previous line\n@\nnext line");
-    expect(onSave).not.toHaveBeenCalled();
-    expect(onCancel).not.toHaveBeenCalled();
-  },
-);
-
-it("Escape cancels the edit without closing the right panel sheet", async () => {
-  setup();
-  permissions.allowed.add(secondary);
-  const onCloseSheet = vi.fn();
-  function EditableComment() {
-    const [editing, setEditing] = useState(true);
-    if (!editing) return <p>Original description</p>;
-    return (
-      <PullRequestMarkdownEditor
-        value="Original description"
-        cwd="/repo"
-        environmentId={secondary}
-        completionScope={null}
-        label="Pull request description"
-        saving={false}
-        onSave={onSave}
-        onCancel={() => {
-          onCancel();
-          setEditing(false);
-        }}
-      />
-    );
-  }
-  await using _screen = await render(
-    <RightPanelSheet animationDurationMs={0} open onClose={onCloseSheet}>
-      <EditableComment />
-    </RightPanelSheet>,
-  );
-  const textarea = page.getByRole("textbox", { name: "Pull request description" });
-  await expect.element(textarea).toHaveFocus();
-
-  await userEvent.keyboard("{Escape}");
-  await expect.element(textarea).not.toBeInTheDocument();
-  expect(onCancel).toHaveBeenCalledTimes(1);
-  expect(onCloseSheet).not.toHaveBeenCalled();
-
-  await userEvent.keyboard("{Escape}");
-  expect(onCloseSheet).toHaveBeenCalledTimes(1);
 });

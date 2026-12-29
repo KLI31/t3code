@@ -1,16 +1,16 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { DesktopQuickComposerLaunch } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import type { DesktopQuickComposerLaunch } from "@t3tools/contracts/ipc";
+import { msg, useMessages } from "gt-react";
 import { useEffect, useEffectEvent } from "react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
-import { m } from "../../i18n/messages";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { useQuickComposerAutoSendStore } from "../../quickComposer";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
 /** Starts each Quick Composer prompt as a new thread through the normal composer send. */
 export function QuickComposerLaunchCoordinator() {
+  const m = useMessages();
   const handleNewThread = useNewThreadHandler();
   const quickComposer = window.desktopBridge?.quickComposer;
 

@@ -3,13 +3,11 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  type ScopedThreadRef,
-  TAB_JUMP_KEYBINDING_COMMANDS,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
 import { useNavigate } from "@tanstack/react-router";
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   FileCodeIcon,
   MessageSquareIcon,
@@ -22,7 +20,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import {
   type DragEvent,
   type HTMLAttributes,
@@ -36,9 +34,8 @@ import {
 } from "react";
 
 import { isElectron } from "../../env";
-import { m } from "../../i18n/messages";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
-import { readNewThreadProjectRef } from "../../shortcuts/chatRouteCommands";
+import { readNewThreadTarget } from "../../shortcuts/chatRouteCommands";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { resolveThreadActionProjectRef } from "../../lib/chatThreadActions";
@@ -168,13 +165,13 @@ function Tab({
       {pinned ? (
         <PinIcon
           role="img"
-          aria-label={gt("Pinned")}
+          aria-label={gt`Pinned`}
           className="pointer-events-none absolute right-2 size-3 text-muted-foreground"
         />
       ) : (
         <button
           type="button"
-          aria-label={gt("Close {label}", { label })}
+          aria-label={gt`Close ${{ label }}`}
           onClick={onClose}
           className={cn(
             "absolute right-1 grid size-5 place-items-center rounded-sm text-muted-foreground outline-hidden group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -301,7 +298,7 @@ function DraftTab({ draftId, ...props }: TabProps & { draftId: string }) {
   return (
     <Tab
       icon={<SquarePenIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-      label={gt("New thread")}
+      label={gt`New thread`}
       {...props}
     />
   );
@@ -332,7 +329,7 @@ function WorkspaceTabButton({
           icon={
             <SquareTerminalIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           }
-          label={gt("Terminal")}
+          label={gt`Terminal`}
           {...props}
         />
       );
@@ -377,7 +374,7 @@ function TabGroupLabel({
         {dot}
         <ThreadRenameInput
           title={title ?? group.title}
-          ariaLabel={gt("Group name")}
+          ariaLabel={gt`Group name`}
           onTitleChange={setTitle}
           onCommit={() => {
             setTitle(null);
@@ -395,7 +392,7 @@ function TabGroupLabel({
     <button
       type="button"
       aria-expanded={!group.collapsed}
-      aria-label={gt("{name}, {count} tabs", { name: groupLabel(group), count: tabCount })}
+      aria-label={gt`${{ name: groupLabel(group) }}, ${{ count: tabCount }} tabs`}
       draggable
       {...drag}
       onClick={onToggle}
@@ -446,6 +443,7 @@ export function WorkspaceTabs() {
   const [menuTarget, setMenuTarget] = useState<TabMenuTarget | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const gt = useGT();
+  const m = useMessages();
   const groupLabel = useGroupLabel();
   const moveGroup = useWorkspaceTabsStore((state) => state.moveGroup);
   const navRef = useRef<HTMLElement>(null);
@@ -883,7 +881,7 @@ export function WorkspaceTabs() {
       handleNewThread: newThreadContext.handleNewThread,
     });
     const projectRef =
-      readNewThreadProjectRef(contextProjectRef) ?? (instanceId ? contextProjectRef : null);
+      readNewThreadTarget(contextProjectRef) ?? (instanceId ? contextProjectRef : null);
     if (!projectRef) {
       openCommandPalette({ open: "new-thread-in" });
       return;
@@ -913,7 +911,7 @@ export function WorkspaceTabs() {
         isElectron && "drag-region",
         COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
       )}
-      aria-label={gt("Open tabs")}
+      aria-label={gt`Open tabs`}
     >
       {segments.map((segment) => {
         const tabs = segment.keys.map((key) => {
@@ -991,7 +989,7 @@ export function WorkspaceTabs() {
             <button
               type="button"
               data-flip-key="new-tab"
-              aria-label={gt("New tab")}
+              aria-label={gt`New tab`}
               className="ml-0.5 grid size-7.5 shrink-0 place-items-center rounded-md bg-foreground/4 text-muted-foreground opacity-65 outline-hidden [-webkit-app-region:no-drag] hover:bg-foreground/7 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:opacity-100"
             />
           }
@@ -1001,15 +999,15 @@ export function WorkspaceTabs() {
         <MenuPopup align="start" sideOffset={6} className="min-w-60">
           <MenuItem onClick={() => void startNewThread()}>
             <SquarePenIcon />
-            {gt("New thread")}
+            {gt`New thread`}
           </MenuItem>
           <MenuItem disabled={!newTerminalTab} onClick={() => newTerminalTab?.()}>
             <SquareTerminalIcon />
-            {gt("New terminal")}
+            {gt`New terminal`}
           </MenuItem>
           <MenuItem onClick={() => void navigate({ to: "/notes" })}>
             <NotebookTextIcon />
-            {gt("Notes")}
+            {gt`Notes`}
           </MenuItem>
           {providers.length > 0 ? <MenuSeparator /> : null}
           {providers.map((provider) => (
@@ -1029,7 +1027,7 @@ export function WorkspaceTabs() {
           <MenuSeparator />
           <MenuItem onClick={() => void navigate({ to: "/settings/providers" })}>
             <SettingsIcon />
-            {gt("Agent settings…")}
+            {gt`Agent settings…`}
           </MenuItem>
         </MenuPopup>
       </Menu>

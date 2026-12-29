@@ -1,11 +1,8 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type {
-  EnvironmentId,
-  ModelSelection,
-  ProjectId,
-  ScopedProjectRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDraftStore";
 
 type ComposerModelSelectionState = Pick<
@@ -117,12 +114,17 @@ interface NewThreadProjectGroup {
 export function resolveNewThreadProjectRef(input: {
   readonly groups: ReadonlyArray<NewThreadProjectGroup>;
   readonly scopeKeys: ReadonlyArray<string>;
+  /** Some machines are hidden, so the current project may not be a visible one. */
+  readonly hasEnvironmentFilter?: boolean;
   readonly contextProjectRef: ScopedProjectRef | null;
 }): ScopedProjectRef | null {
   const openGroups = input.groups.filter((group) => !group.archived);
-  const scoped = openGroups.filter(
-    (group) => !group.isScratch && input.scopeKeys.includes(group.projectKey),
-  );
+  const scoped =
+    input.hasEnvironmentFilter && openGroups.length === 1
+      ? openGroups
+      : openGroups.filter(
+          (group) => !group.isScratch && input.scopeKeys.includes(group.projectKey),
+        );
   const [scopedGroup] = scoped;
   if (scoped.length === 1 && scopedGroup) {
     const context = input.contextProjectRef;
@@ -133,7 +135,9 @@ export function resolveNewThreadProjectRef(input: {
       );
     return contextInGroup ? context : scopeProjectRef(scopedGroup.environmentId, scopedGroup.id);
   }
-  return openGroups.length === 1 || input.groups.length === 0 ? input.contextProjectRef : null;
+  return !input.hasEnvironmentFilter && (openGroups.length === 1 || input.groups.length === 0)
+    ? input.contextProjectRef
+    : null;
 }
 
 export async function startNewThreadFromContext(

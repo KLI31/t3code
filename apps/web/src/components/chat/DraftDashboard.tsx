@@ -1,7 +1,8 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { part, plural, T, useGT, useMessages } from "gt-react";
 import { CalendarDaysIcon, HistoryIcon, SquareActivityIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -9,7 +10,6 @@ import { cn } from "~/lib/utils";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useVisibleThreadShells } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { PULL_REQUEST_STATE_PRESENTATION, PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { DASHBOARD_WEEKS, deriveDraftDashboard } from "./draftDashboard.logic";
 
@@ -65,6 +65,7 @@ function Delta({ current, previous }: { current: number; previous: number }) {
 export function DraftDashboard() {
   const navigate = useNavigate();
   const gt = useGT();
+  const m = useMessages();
   const threads = useVisibleThreadShells();
   const nowMs = Date.parse(useNowMinute());
   const data = deriveDraftDashboard(threads, nowMs);
@@ -83,7 +84,7 @@ export function DraftDashboard() {
     <div className="grid grid-cols-3 gap-3 pt-6 pb-10">
       <Card
         icon={<SquareActivityIcon />}
-        title={gt("Activity", { $context: "dashboard card heading, recent session activity" })}
+        title={gt({ context: "dashboard card heading, recent session activity" })`Activity`}
         className="col-span-2"
       >
         <div className="grid grid-flow-col grid-rows-7 gap-0.75" aria-hidden>
@@ -98,10 +99,19 @@ export function DraftDashboard() {
         </div>
         <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
           <span>
-            {gt(
-              "{sessions, plural, one {{sessions} session} other {{sessions} sessions}} · {prs, plural, one {{prs} PR linked} other {{prs} PRs linked}}",
-              { sessions: data.activityTotal, prs: data.pullRequests.length },
-            )}
+            {gt`${plural(
+              { sessions: data.activityTotal },
+              {
+                one: part`${{ sessions: data.activityTotal }} session`,
+                other: part`${{ sessions: data.activityTotal }} sessions`,
+              },
+            )} · ${plural(
+              { prs: data.pullRequests.length },
+              {
+                one: part`${{ prs: data.pullRequests.length }} PR linked`,
+                other: part`${{ prs: data.pullRequests.length }} PRs linked`,
+              },
+            )}`}
           </span>
           <span>
             {monthFormat.format(firstWeekStart)} – {monthFormat.format(nowMs)}
@@ -109,7 +119,7 @@ export function DraftDashboard() {
         </p>
       </Card>
 
-      <Card icon={<HistoryIcon />} title={gt("Recent sessions")}>
+      <Card icon={<HistoryIcon />} title={gt`Recent sessions`}>
         <ul className="flex flex-col gap-2">
           {data.recent.slice(0, RECENT_LIMIT).map((thread) => (
             <li key={`${thread.environmentId}:${thread.id}`}>
@@ -120,7 +130,11 @@ export function DraftDashboard() {
               >
                 <span className="truncate text-sm hover:underline">{thread.title}</span>
                 <span className="text-xs text-muted-foreground">
-                  {formatRelativeTimeLabel(thread.latestUserMessageAt ?? thread.updatedAt, nowMs)}
+                  {formatRelativeTimeLabel(
+                    thread.latestUserMessageAt ?? thread.updatedAt,
+                    m,
+                    nowMs,
+                  )}
                 </span>
               </button>
             </li>
@@ -128,14 +142,14 @@ export function DraftDashboard() {
         </ul>
         {data.recent.length > RECENT_LIMIT ? (
           <p className="mt-auto text-xs text-muted-foreground">
-            {gt("{count} more", { count: data.recent.length - RECENT_LIMIT })}
+            {gt`${{ count: data.recent.length - RECENT_LIMIT }} more`}
           </p>
         ) : null}
       </Card>
 
       <Card
         icon={<PullRequestGlyph.pullRequest />}
-        title={gt("Pull requests")}
+        title={gt`Pull requests`}
         className="col-span-2"
       >
         {data.pullRequests.length === 0 ? (
@@ -158,13 +172,13 @@ export function DraftDashboard() {
                     className="flex w-full min-w-0 items-start gap-2 rounded-md text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                   >
                     <presentation.Icon
-                      aria-label={presentation.label}
+                      aria-label={m(presentation.label)}
                       className={cn("mt-0.5 size-3.5 shrink-0", presentation.toneClassName)}
                     />
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-sm hover:underline">{snapshot.title}</span>
                       <span className="text-xs text-muted-foreground">
-                        {formatRelativeTimeLabel(at, nowMs)}
+                        {formatRelativeTimeLabel(at, m, nowMs)}
                         {snapshot.author ? ` · ${snapshot.author.login}` : ""}
                       </span>
                     </span>
@@ -176,12 +190,12 @@ export function DraftDashboard() {
         )}
         {data.pullRequests.length > PULL_REQUEST_LIMIT ? (
           <p className="mt-auto text-xs text-muted-foreground">
-            {gt("{count} more", { count: data.pullRequests.length - PULL_REQUEST_LIMIT })}
+            {gt`${{ count: data.pullRequests.length - PULL_REQUEST_LIMIT }} more`}
           </p>
         ) : null}
       </Card>
 
-      <Card icon={<CalendarDaysIcon />} title={gt("This month")}>
+      <Card icon={<CalendarDaysIcon />} title={gt`This month`}>
         <dl className="flex flex-col gap-3">
           <div>
             <dt className="text-xs text-muted-foreground">

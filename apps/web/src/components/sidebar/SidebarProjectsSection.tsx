@@ -42,12 +42,12 @@ export function SidebarProjectsSection<P extends SidebarProjectsSectionProject>(
     (project, index) => index < VISIBLE_PROJECTS || scopedKeys.includes(project.projectKey),
   );
   return (
-    <section aria-label={gt("Projects")} className="flex flex-col pb-3">
+    <section aria-label={gt`Projects`} className="flex flex-col pb-3">
       <div className="flex h-7 items-center gap-1 px-2 text-xs font-medium text-sidebar-muted-foreground">
-        <span className="flex-1">{gt("Projects")}</span>
+        <span className="flex-1">{gt`Projects`}</span>
         <button
           type="button"
-          aria-label={gt("Add project")}
+          aria-label={gt`Add project`}
           onClick={onAddProject}
           className="-mr-0.5 grid size-5 place-items-center rounded-md outline-hidden hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
@@ -87,9 +87,7 @@ export function SidebarProjectsSection<P extends SidebarProjectsSectionProject>(
                       <Button
                         size="icon-xs"
                         variant="ghost-muted"
-                        aria-label={gt("New workspace in {project}", {
-                          project: project.displayName,
-                        })}
+                        aria-label={gt`New workspace in ${{ project: project.displayName }}`}
                         onClick={() => onNewWorkspace(project)}
                       />
                     }
@@ -97,7 +95,7 @@ export function SidebarProjectsSection<P extends SidebarProjectsSectionProject>(
                     <GitBranchPlusIcon aria-hidden />
                   </TooltipTrigger>
                   <TooltipPopup>
-                    {gt("New workspace in {project}", { project: project.displayName })}
+                    {gt`New workspace in ${{ project: project.displayName }}`}
                   </TooltipPopup>
                 </Tooltip>
               </span>
@@ -107,7 +105,7 @@ export function SidebarProjectsSection<P extends SidebarProjectsSectionProject>(
       </ul>
       {projects.length > shown.length ? (
         <p className="px-2 pt-1 text-xs text-sidebar-muted-foreground">
-          {gt("{count} more in All projects", { count: projects.length - shown.length })}
+          {gt`${{ count: projects.length - shown.length }} more in All projects`}
         </p>
       ) : null}
     </section>

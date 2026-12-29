@@ -1,7 +1,7 @@
 import {
   t3ConnectTroubleshootingUrl,
   type T3ConnectTroubleshootingSection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environmentHttp";
 import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
 import * as DateTime from "effect/DateTime";
 
@@ -11,8 +11,9 @@ import type {
   ConnectionHop,
   SupervisorConnectionState,
 } from "./model.ts";
-import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { presentConnectionState } from "./presentation.ts";
+import { mSource, msg } from "gt-i18n";
+import type { M } from "gt-i18n";
 
 export type ConnectionHopResult = "ok" | "failed" | "unchecked";
 
@@ -25,10 +26,11 @@ export interface ConnectionDiagnosisHop {
 export interface ConnectionDiagnosis {
   /** Names the part that failed, e.g. "Mac mini's tunnel is offline". */
   readonly headline: string;
+  readonly retryAttempt: number | null;
   readonly hops: ReadonlyArray<ConnectionDiagnosisHop>;
   readonly steps: ReadonlyArray<string>;
   readonly facts: ReadonlyArray<readonly [label: string, value: string]>;
-  /** The troubleshooting guide section for this failure. Null for direct routes, except a pending Xen Connect sign-in. */
+  /** The troubleshooting guide section for this failure. Null for direct routes, except a missing Xen Connect sign-in. */
   readonly moreInfoUrl: string | null;
 }
 
@@ -43,6 +45,7 @@ export interface ConnectionDiagnosisInput {
     "status" | "endpointFailure" | "endpointStatus" | "offlineReason"
   > | null;
   readonly clientVersion?: string | undefined;
+  /** From the last connection; the host may have been updated since. */
   readonly serverVersion?: string | null | undefined;
 }
 
@@ -72,7 +75,7 @@ function locate(input: ConnectionDiagnosisInput): Located | null {
   if (failure?._tag === "ConnectionBlockedError" && failure.serverUpdateRequired) {
     return { hop: "server", cause: "outdated" };
   }
-  if (failure?.reason === "session-pending") {
+  if (failure?.reason === "session-pending" && failure.failureCause === undefined) {
     return { hop: "device", cause: "session_pending" };
   }
   if (failure?.hop !== undefined) {
@@ -101,42 +104,56 @@ function headline(
   host: string,
   located: Located,
   failure: ConnectionAttemptError | null,
-  resolve: MFunctionType,
+  resolve: M,
 ): string {
   switch (located.cause) {
     case "offline":
       return resolve(msg("This device is offline"));
     case "session_pending":
       return resolve(msg("This device is still loading its Xen Connect sign-in"));
+    case "sign_in_missing":
+      return resolve(msg("This device's Xen Connect sign-in did not load"));
     case "approval_pending":
-      return resolve(msg("{host} is waiting for someone to approve this device", { host }));
+      return resolve(msg`${{ host }} is waiting for someone to approve this device`);
     case "outdated":
-      return resolve(msg("{host} runs an older Xen Code", { host }));
+      return resolve(msg`${{ host }} runs an older Xen Code`);
     case "clock_skew":
       return resolve(msg("This device's clock is off"));
+    case "session_expired":
+      return resolve(msg`This device's session on ${{ host }} expired`);
+    case "session_revoked":
+      return resolve(msg`This device's access to ${{ host }} was revoked`);
+    case "missing_credential":
+      return resolve(msg`Xen Code on ${{ host }} did not receive this device's sign-in`);
+    case "dpop_proof_rejected":
+      return located.hop === "relay"
+        ? resolve(msg("Xen Connect rejected this device's sign-in proof"))
+        : resolve(msg`Xen Code on ${{ host }} rejected this device's sign-in proof`);
     case "not_linked":
-      return resolve(msg("{host} is not linked to your Xen Connect account", { host }));
+      return resolve(msg`${{ host }} is not linked to your Xen Connect account`);
     case "relay_error":
       return resolve(msg("Xen Connect returned an error"));
+    case "server_error":
+      return resolve(msg`Xen Code on ${{ host }} returned an error`);
     case "tunnel_pending":
-      return resolve(msg("{host}'s tunnel is still being set up", { host }));
+      return resolve(msg`${{ host }}'s tunnel is still being set up`);
     case "tunnel_not_enabled":
-      return resolve(msg("Xen Connect is not turned on for {host}", { host }));
+      return resolve(msg`Xen Connect is not turned on for ${{ host }}`);
     case "released":
     case "tunnel_down":
-      return resolve(msg("{host}'s tunnel is offline", { host }));
+      return resolve(msg`${{ host }}'s tunnel is offline`);
     case "origin_unreachable":
-      return resolve(msg("Tunnel works, but Xen Code on {host} did not answer", { host }));
+      return resolve(msg`Tunnel works, but Xen Code on ${{ host }} did not answer`);
     case "invalid_response":
-      return resolve(msg("Xen Code on {host} sent an unexpected answer", { host }));
+      return resolve(msg`Xen Code on ${{ host }} sent an unexpected answer`);
     case "dns":
-      return resolve(msg("{host}'s tunnel address did not resolve", { host }));
+      return resolve(msg`${{ host }}'s tunnel address did not resolve`);
     case "tls":
-      return resolve(msg("Secure connection to {host}'s tunnel failed", { host }));
+      return resolve(msg`Secure connection to ${{ host }}'s tunnel failed`);
     case "refused":
-      return resolve(msg("{host}'s tunnel refused the connection", { host }));
+      return resolve(msg`${{ host }}'s tunnel refused the connection`);
     case "timeout":
-      return resolve(msg("{host} did not answer in time", { host }));
+      return resolve(msg`${{ host }} did not answer in time`);
     case "unknown":
     case null:
       break;
@@ -145,6 +162,9 @@ function headline(
     case "device":
       return resolve(msg("This device could not prepare the connection"));
     case "relay":
+      if (failure?.reason === "timeout") {
+        return resolve(msg`${{ host: T3_CONNECT_NAME }} did not answer in time`);
+      }
       return failure?.reason === "authentication"
         ? resolve(msg("Xen Connect did not accept this device's sign-in"))
         : resolve(msg("This device can't reach Xen Connect"));
@@ -153,12 +173,15 @@ function headline(
       return failure?.reason === "network" ||
         failure?.reason === "transport" ||
         failure?.reason === "timeout"
-        ? resolve(msg("This device can't reach {host}'s tunnel", { host }))
-        : resolve(msg("Xen Connect could not reach {host}'s tunnel", { host }));
+        ? resolve(msg`This device can't reach ${{ host }}'s tunnel`)
+        : resolve(msg`Xen Connect could not reach ${{ host }}'s tunnel`);
     case "server":
-      return failure?.reason === "authentication" || failure?.reason === "permission"
-        ? resolve(msg("Xen Code on {host} did not accept this device", { host }))
-        : resolve(msg("Xen Code on {host} did not answer", { host }));
+      if (failure?.reason === "permission") {
+        return resolve(msg`This device does not have permission to access ${{ host }}`);
+      }
+      return failure?.reason === "authentication"
+        ? resolve(msg`Xen Code on ${{ host }} did not accept this device`)
+        : resolve(msg`Xen Code on ${{ host }} did not answer`);
   }
 }
 
@@ -166,10 +189,11 @@ function steps(
   host: string,
   located: Located,
   failure: ConnectionAttemptError | null,
-  resolve: MFunctionType,
+  relayPath: boolean,
+  resolve: M,
 ): string[] {
   const checkHost = resolve(
-    msg("On {host}, check Settings > Sharing & access or run `t3 connect status`.", { host }),
+    msg`On ${{ host }}, check Settings > Sharing & access or run \`t3 connect status\`.`,
   );
   switch (located.cause) {
     case "offline":
@@ -179,49 +203,77 @@ function steps(
         resolve(msg("Wait a moment. Xen Code retries on its own.")),
         resolve(msg("If it keeps waiting, reload or restart Xen Code on this device.")),
       ];
+    case "sign_in_missing":
+      return [
+        resolve(msg("Reload or restart Xen Code on this device.")),
+        resolve(msg("If it still does not load, sign in to Xen Connect again in Settings.")),
+      ];
     case "approval_pending": {
       const code =
         failure?._tag === "ConnectionTransientError" ? failure.verificationCode : undefined;
       return [
         code
           ? resolve(
-              msg(
-                "On a device already connected to {host}, open Settings > Sharing & access and approve the device showing {code}.",
-                { host, code },
-              ),
+              msg`On a device already connected to ${{ host }}, open Settings > Sharing & access and approve the device showing ${{ code }}.`,
             )
           : resolve(
-              msg(
-                "On a device already connected to {host}, open Settings > Sharing & access and approve this device.",
-                { host },
-              ),
+              msg`On a device already connected to ${{ host }}, open Settings > Sharing & access and approve this device.`,
             ),
         resolve(
-          msg("Or run `t3 auth connect-device approve {code}` on {host}.", {
-            code: code ?? "<code>",
-            host,
-          }),
+          msg`Or run \`t3 auth connect-device approve ${{ code: code ?? "<code>" }}\` on ${{ host }}.`,
         ),
       ];
     }
     case "outdated":
-      return [resolve(msg("Update Xen Code on {host}.", { host }))];
+      return [resolve(msg`Update Xen Code on ${{ host }}.`)];
     case "clock_skew":
       return [
         resolve(
-          msg("Turn on automatic date and time on this device and on {host}, then retry.", {
-            host,
-          }),
+          msg`Turn on automatic date and time on this device and on ${{ host }}, then retry.`,
         ),
+      ];
+    case "session_expired":
+      return [
+        relayPath
+          ? resolve(
+              msg`This device's session on ${{ host }} expired. Retry, or sign out of Xen Connect and sign in again.`,
+            )
+          : resolve(
+              msg`This device's session on ${{ host }} expired. Pair it again with a new pairing link from ${{ host }}.`,
+            ),
+      ];
+    case "session_revoked":
+      return [
+        relayPath
+          ? resolve(
+              msg`This device's access to ${{ host }} was revoked. Retry, or approve this device again on ${{ host }}.`,
+            )
+          : resolve(
+              msg`This device's access to ${{ host }} was revoked. Pair it again with a new pairing link from ${{ host }}.`,
+            ),
+      ];
+    case "missing_credential":
+      return [
+        relayPath
+          ? resolve(msg("Retry. If it keeps failing, sign out of Xen Connect and sign in again."))
+          : resolve(
+              msg`Check whether a reverse proxy in front of ${{ host }} is stripping the Authorization header, or pair this device again with a new pairing link from ${{ host }}.`,
+            ),
+      ];
+    case "dpop_proof_rejected":
+      return [
+        relayPath
+          ? resolve(msg("Retry. If it keeps failing, sign out of Xen Connect and sign in again."))
+          : resolve(
+              msg`Retry. If it keeps failing, check any proxy between this device and ${{ host }}, or pair this device again.`,
+            ),
       ];
     case "not_linked":
       return [
         resolve(
           msg("Check that this device is signed in to the same Xen Connect account as the host."),
         ),
-        resolve(
-          msg("On {host}, open Settings > Sharing & access and turn Xen Connect on.", { host }),
-        ),
+        resolve(msg`On ${{ host }}, open Settings > Sharing & access and turn Xen Connect on.`),
       ];
     case "tunnel_pending":
       return [resolve(msg("Wait a minute. Xen Code retries on its own.")), checkHost];
@@ -230,34 +282,36 @@ function steps(
         resolve(msg("Wait a few minutes. Xen Code retries on its own.")),
         resolve(msg("If it keeps failing, copy the diagnostics and report it.")),
       ];
+    case "server_error":
+      return [
+        resolve(msg`Retry. If it keeps failing, restart Xen Code on ${{ host }}.`),
+        resolve(
+          msg`If that doesn't help, copy the diagnostics and check Xen Code's log on ${{ host }} for the trace ID.`,
+        ),
+      ];
     case "tunnel_not_enabled":
       return [
-        resolve(
-          msg("On {host}, open Settings > Sharing & access and turn Xen Connect on.", { host }),
-        ),
+        resolve(msg`On ${{ host }}, open Settings > Sharing & access and turn Xen Connect on.`),
       ];
     case "released":
     case "tunnel_down":
       return [
-        resolve(msg("Make sure {host} is awake and Xen Code is running on it.", { host })),
+        resolve(msg`Make sure ${{ host }} is awake and Xen Code is running on it.`),
         checkHost,
         resolve(
-          msg(
-            "A VPN or Tailscale exit node on {host} can block the tunnel (port 7844). Turn it off or allow the tunnel.",
-            { host },
-          ),
+          msg`A VPN or Tailscale exit node on ${{ host }} can block the tunnel (port 7844). Turn it off or allow the tunnel.`,
         ),
       ];
     case "origin_unreachable":
     case "invalid_response":
-      return [resolve(msg("Open or restart Xen Code on {host}.", { host })), checkHost];
+      return [resolve(msg`Open or restart Xen Code on ${{ host }}.`), checkHost];
     // The relay saw these on its way to the host, so the fix is on the host.
     case "dns":
     case "tls":
     case "refused":
     case "timeout":
     case "unknown":
-      return [resolve(msg("Make sure {host} is awake and online.", { host })), checkHost];
+      return [resolve(msg`Make sure ${{ host }} is awake and online.`), checkHost];
     case null:
       break;
   }
@@ -265,11 +319,16 @@ function steps(
     case "device":
       return [
         resolve(msg("Restart Xen Code on this device.")),
-        resolve(
-          msg("If it keeps failing, remove {host} from this device and add it again.", { host }),
-        ),
+        resolve(msg`If it keeps failing, remove ${{ host }} from this device and add it again.`),
       ];
     case "relay":
+      if (failure?.reason === "timeout") {
+        return [
+          resolve(msg("Wait a few minutes. Xen Code retries on its own.")),
+          resolve(msg("A VPN, firewall, or ad blocker on this device can block Xen Connect.")),
+          resolve(msg("Try another network, or add a direct route such as a Tailscale address.")),
+        ];
+      }
       return failure?.reason === "authentication"
         ? [resolve(msg("Sign out of Xen Connect and sign in again."))]
         : [
@@ -284,19 +343,31 @@ function steps(
             resolve(msg("A VPN, firewall, or DNS filter on this device can block the tunnel.")),
             resolve(msg("Try another network, or add a direct route such as a Tailscale address.")),
           ]
-        : [resolve(msg("Make sure {host} is awake and online.", { host })), checkHost];
+        : [resolve(msg`Make sure ${{ host }} is awake and online.`), checkHost];
     case "server":
+      if (failure?.reason === "permission") {
+        return [
+          relayPath
+            ? resolve(
+                msg`This device's sign-in to ${{ host }} does not grant the required access. Retry, or sign out of Xen Connect and sign in again.`,
+              )
+            : resolve(
+                msg`This device's sign-in to ${{ host }} does not grant the required access. Pair it again with a pairing link from ${{ host }} that grants the needed permissions.`,
+              ),
+        ];
+      }
       return failure?.reason === "authentication"
         ? [
-            resolve(
-              msg(
-                "This device's sign-in to {host} expired or was revoked. Pair it again with a new pairing link from {host}.",
-                { host },
-              ),
-            ),
+            relayPath
+              ? resolve(
+                  msg`Xen Code on ${{ host }} did not accept this device's sign-in. Retry, or sign out of Xen Connect and sign in again.`,
+                )
+              : resolve(
+                  msg`This device's sign-in to ${{ host }} expired or was revoked. Pair it again with a new pairing link from ${{ host }}.`,
+                ),
           ]
         : [
-            resolve(msg("Make sure Xen Code is running on {host}.", { host })),
+            resolve(msg`Make sure Xen Code is running on ${{ host }}.`),
             resolve(msg("Retry. If it keeps failing, copy the diagnostics.")),
           ];
   }
@@ -314,7 +385,12 @@ function helpSection(
     case "clock_skew":
       return "the-clock-is-off";
     case "session_pending":
+    case "sign_in_missing":
     case "approval_pending":
+    case "session_expired":
+    case "session_revoked":
+    case "missing_credential":
+    case "dpop_proof_rejected":
     case "not_linked":
     case "tunnel_not_enabled":
       return "sign-in-account-or-link-problems";
@@ -324,6 +400,8 @@ function helpSection(
     case "tunnel_down":
     case "tunnel_pending":
       return "the-hosts-tunnel-is-offline";
+    case "server_error":
+      return "t3-code-on-the-host-returned-an-error";
     case "origin_unreachable":
     case "invalid_response":
       return "the-tunnel-works-but-t3-code-does-not-answer";
@@ -363,16 +441,16 @@ const HOP_ORDER = {
   direct: ["device", "server"],
 } as const;
 
-function hopLabel(hop: ConnectionHop, host: string, resolve: MFunctionType): string {
+function hopLabel(hop: ConnectionHop, host: string, resolve: M): string {
   switch (hop) {
     case "device":
       return resolve(msg("This device"));
     case "relay":
       return T3_CONNECT_NAME;
     case "tunnel":
-      return resolve(msg("{host} tunnel", { host }));
+      return resolve(msg`${{ host }} tunnel`);
     case "server":
-      return resolve(msg("Xen Code on {host}", { host }));
+      return resolve(msg`Xen Code on ${{ host }}`);
   }
 }
 
@@ -382,7 +460,7 @@ function hopLabel(hop: ConnectionHop, host: string, resolve: MFunctionType): str
  */
 export function presentConnectionDiagnosis(
   input: ConnectionDiagnosisInput,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mSource,
 ): ConnectionDiagnosis | null {
   const located = locate(input);
   if (located === null) return null;
@@ -413,12 +491,12 @@ export function presentConnectionDiagnosis(
     if (value !== null && value !== undefined && value !== "") facts.push([label, String(value)]);
   };
   add(
-    resolve(msg("Cause", { $context: "diagnostics field label" })),
+    resolve(msg({ context: "diagnostics field label" })`Cause`),
     located.cause ?? failure?.reason,
   );
   add(resolve(msg("HTTP status")), httpStatus);
   add(
-    resolve(msg("Attempts", { $context: "diagnostics field label" })),
+    resolve(msg({ context: "diagnostics field label" })`Attempts`),
     input.state.attempt > 0 ? input.state.attempt : null,
   );
   add(
@@ -428,21 +506,23 @@ export function presentConnectionDiagnosis(
       : DateTime.formatIso(DateTime.makeUnsafe(input.state.retryAt)),
   );
   add(
-    resolve(msg("Route", { $context: "diagnostics field label" })),
-    relayPath ? "Xen Connect" : resolve(msg("Direct", { $context: "connection route" })),
+    resolve(msg({ context: "diagnostics field label" })`Route`),
+    relayPath ? "Xen Connect" : resolve(msg({ context: "connection route" })`Direct`),
   );
   add(resolve(msg("App version")), input.clientVersion);
-  add(resolve(msg("Host version")), input.serverVersion);
-  add(resolve(msg("Error", { $context: "diagnostics field label" })), failure?.detail);
+  add(resolve(msg("Last known host version")), input.serverVersion);
+  add(resolve(msg({ context: "diagnostics field label" })`Error`), failure?.detail);
   add(resolve(msg("Trace ID")), failure?.traceId);
 
   return {
     headline: headline(host, located, failure, resolve),
+    retryAttempt:
+      presentConnectionState(input.state).phase === "reconnecting" ? input.state.attempt : null,
     hops,
-    steps: steps(host, located, failure, resolve),
+    steps: steps(host, located, failure, relayPath, resolve),
     facts,
     moreInfoUrl:
-      relayPath || located.cause === "session_pending"
+      relayPath || located.cause === "session_pending" || located.cause === "sign_in_missing"
         ? t3ConnectTroubleshootingUrl(helpSection(located, failure))
         : null,
   };

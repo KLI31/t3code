@@ -9,7 +9,7 @@ import {
   type NotesWriteInput,
   type NotesWriteResult,
   type NoteSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/notes";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";

@@ -49,22 +49,22 @@ export const GROUP_COLOR_CLASS: Record<TabGroupColor, { dot: string; box: string
 export function useGroupLabel(): (group: WorkspaceTabGroup) => string {
   const colorName = useColorName();
   const gt = useGT();
-  return (group) => group.title || gt("{color} group", { color: colorName(group.color) });
+  return (group) => group.title || gt`${{ color: colorName(group.color) }} group`;
 }
 
 function useColorName(): (color: TabGroupColor) => string {
   const gt = useGT();
   // Literal calls so `gt generate` extracts each name.
   const names: Record<TabGroupColor, string> = {
-    grey: gt("Grey"),
-    blue: gt("Blue"),
-    red: gt("Red"),
-    yellow: gt("Yellow"),
-    green: gt("Green"),
-    pink: gt("Pink"),
-    purple: gt("Purple"),
-    cyan: gt("Cyan"),
-    orange: gt("Orange"),
+    grey: gt`Grey`,
+    blue: gt`Blue`,
+    red: gt`Red`,
+    yellow: gt`Yellow`,
+    green: gt`Green`,
+    pink: gt`Pink`,
+    purple: gt`Purple`,
+    cyan: gt`Cyan`,
+    orange: gt`Orange`,
   };
   return (color) => names[color];
 }
@@ -149,15 +149,15 @@ export function WorkspaceTabMenu({
               <>
                 <MenuItem disabled={!tab.thread.canRename} onClick={onRename}>
                   <PencilIcon />
-                  {gt("Rename")}
+                  {gt`Rename`}
                 </MenuItem>
                 <MenuItem disabled={tab.thread.inMain} onClick={() => onSplit("right")}>
                   <Columns2Icon />
-                  {gt("Split right")}
+                  {gt`Split right`}
                 </MenuItem>
                 <MenuItem disabled={tab.thread.inMain} onClick={() => onSplit("down")}>
                   <Rows2Icon />
-                  {gt("Split down")}
+                  {gt`Split down`}
                 </MenuItem>
                 <MenuSeparator />
               </>
@@ -166,12 +166,12 @@ export function WorkspaceTabMenu({
               <MenuSub>
                 <MenuSubTrigger>
                   <GroupIcon />
-                  {gt("Add to group")}
+                  {gt`Add to group`}
                 </MenuSubTrigger>
                 <MenuSubPopup className="min-w-44">
                   <MenuItem onClick={onNewGroup}>
                     <PlusIcon />
-                    {gt("New group")}
+                    {gt`New group`}
                   </MenuItem>
                   <MenuSeparator />
                   {otherGroups.map((entry) => (
@@ -185,29 +185,29 @@ export function WorkspaceTabMenu({
             ) : (
               <MenuItem onClick={onNewGroup}>
                 <GroupIcon />
-                {gt("Add to new group")}
+                {gt`Add to new group`}
               </MenuItem>
             )}
             {tab.groupId ? (
               <MenuItem onClick={onLeaveGroup}>
                 <UngroupIcon />
-                {gt("Remove from group")}
+                {gt`Remove from group`}
               </MenuItem>
             ) : null}
             <MenuItem onClick={onTogglePin}>
               {tab.pinned ? <PinOffIcon /> : <PinIcon />}
-              {tab.pinned ? gt("Unpin tab") : gt("Pin tab")}
+              {tab.pinned ? gt`Unpin tab` : gt`Pin tab`}
             </MenuItem>
             <MenuSeparator />
             {splitShown ? (
               <MenuItem onClick={onCloseSplit}>
                 <Columns2Icon />
-                {gt("Close split")}
+                {gt`Close split`}
               </MenuItem>
             ) : null}
             <MenuItem onClick={onClose}>
               <XIcon />
-              {gt("Close tab")}
+              {gt`Close tab`}
             </MenuItem>
           </>
         ) : null}
@@ -215,15 +215,15 @@ export function WorkspaceTabMenu({
           <>
             <MenuItem onClick={onRenameGroup}>
               <PencilIcon />
-              {gt("Rename group")}
+              {gt`Rename group`}
             </MenuItem>
             <MenuItem onClick={onToggleCollapsed}>
               {group.collapsed ? <ChevronsUpDownIcon /> : <ChevronsDownUpIcon />}
-              {group.collapsed ? gt("Expand group") : gt("Collapse group")}
+              {group.collapsed ? gt`Expand group` : gt`Collapse group`}
             </MenuItem>
             <MenuSeparator />
             <MenuPrimitive.RadioGroup
-              aria-label={gt("Color")}
+              aria-label={gt`Color`}
               value={group.color}
               onValueChange={(color: TabGroupColor) => onSetColor(color)}
               className="flex flex-wrap gap-1 px-1.5 py-1"
@@ -253,11 +253,11 @@ export function WorkspaceTabMenu({
             <MenuSeparator />
             <MenuItem onClick={onUngroup}>
               <UngroupIcon />
-              {gt("Ungroup")}
+              {gt`Ungroup`}
             </MenuItem>
             <MenuItem variant="destructive" onClick={onCloseGroup}>
               <XIcon />
-              {gt("Close group")}
+              {gt`Close group`}
             </MenuItem>
           </>
         ) : null}

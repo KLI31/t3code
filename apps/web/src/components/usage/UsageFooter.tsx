@@ -1,9 +1,9 @@
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type {
-  ServerProvider,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 import { useAtomValue } from "@effect/atom-react";
 import { collectProviderUsageLimits, remainingPercent } from "@t3tools/shared/usageLimits";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
@@ -64,8 +64,8 @@ function resetLabel(
 function updatedLabel(checkedAt: string, now: number, resolve: MessageResolver): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(checkedAt)) / 60_000));
   if (!Number.isFinite(minutes) || minutes === 0) return resolve(msg("Updated just now"));
-  if (minutes < 60) return resolve(msg("Updated {minutes}m ago", { minutes }));
-  return resolve(msg("Updated {hours}h ago", { hours: Math.floor(minutes / 60) }));
+  if (minutes < 60) return resolve(msg`Updated ${{ minutes }}m ago`);
+  return resolve(msg`Updated ${{ hours: Math.floor(minutes / 60) }}h ago`);
 }
 
 function limitsFor(
@@ -103,14 +103,14 @@ export function UsageFooter() {
   const refresh = () => {
     if (!environmentId || refreshing) return;
     setRefreshing(true);
-    void refreshProviders({ environmentId, input: { refreshUsageLimits: true } }).finally(() =>
+    void refreshProviders({ environmentId, input: { limitsOnly: true, fresh: true } }).finally(() =>
       setRefreshing(false),
     );
   };
 
   return (
     <footer
-      aria-label={gt("Provider usage")}
+      aria-label={gt`Provider usage`}
       className="hidden h-7.5 shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5 text-2xs text-foreground/55 md:flex"
     >
       {withLimits.map((provider) => (
@@ -124,7 +124,7 @@ export function UsageFooter() {
       {withLimits.length > 0 ? (
         <button
           type="button"
-          aria-label={gt("Refresh usage")}
+          aria-label={gt`Refresh usage`}
           disabled={refreshing || !environmentId}
           onClick={refresh}
           className="-ml-1 grid size-5 shrink-0 place-items-center rounded-full text-foreground/40 outline-hidden hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50"
@@ -174,7 +174,7 @@ function ProviderUsageChip({
         render={
           <button
             type="button"
-            aria-label={gt("{provider} usage details", { provider: providerLabel(provider) })}
+            aria-label={gt`${{ provider: providerLabel(provider) }} usage details`}
             className={FOOTER_BUTTON_CLASS}
           />
         }
@@ -187,7 +187,7 @@ function ProviderUsageChip({
         />
         {tightest === null ? (
           <span className="text-foreground/35">
-            {limits?.unavailable ? gt("Unavailable", { $context: "usage limits status" }) : "···"}
+            {limits?.unavailable ? gt({ context: "usage limits status" })`Unavailable` : "···"}
           </span>
         ) : (
           <>
@@ -268,13 +268,13 @@ function UsageWindowCard({
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="font-medium text-2xs text-foreground/65">{title}</h3>
         <span className="shrink-0 font-medium text-2xs tabular-nums">
-          {gt("{left}% remaining", { left })}
+          {gt`${{ left }}% remaining`}
         </span>
       </div>
       <div
         className="mt-2 h-1.5 overflow-hidden rounded-full bg-foreground/10"
         role="progressbar"
-        aria-label={gt("{title} remaining", { title })}
+        aria-label={gt`${{ title }} remaining`}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={left}
@@ -285,9 +285,9 @@ function UsageWindowCard({
         />
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-3 text-3xs text-foreground/40 leading-4">
-        <span className="tabular-nums">{gt("{used}% used", { used: 100 - left })}</span>
+        <span className="tabular-nums">{gt`${{ used: 100 - left }}% used`}</span>
         <span className="truncate text-right tabular-nums">
-          {reset ? gt("Resets in {duration}", { duration: reset }) : null}
+          {reset ? gt`Resets in ${{ duration: reset }}` : null}
         </span>
       </div>
     </section>

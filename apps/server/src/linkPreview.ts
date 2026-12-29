@@ -1,11 +1,14 @@
-import type { ServerLinkPreview, ServerLinkPreviewInput } from "@t3tools/contracts";
+import type { ServerLinkPreview, ServerLinkPreviewInput } from "@t3tools/contracts/server";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { resolvePublicAddresses } from "./htmlRender/publicProxy.ts";
 
@@ -83,6 +86,7 @@ export function parseLinkPreviewHtml(html: string): ServerLinkPreview {
 
 const make = Effect.fn("LinkPreview.make")(function* () {
   const http = yield* HttpClient.HttpClient;
+  const networkInterfaces = yield* HostProcess.NetworkInterfaces;
 
   // ponytail: each hop's host is checked before the request, but fetch resolves it again, so a
   // DNS rebinding host can still reach a private address. Pin the checked addresses with a
@@ -94,7 +98,9 @@ const make = Effect.fn("LinkPreview.make")(function* () {
       if (url.protocol !== "http:" && url.protocol !== "https:") return null;
       if (url.username || url.password) return null;
       const host = url.hostname.replace(/^\[|\]$/g, "");
-      const addresses = yield* Effect.promise(() => resolvePublicAddresses(host));
+      const addresses = yield* Effect.promise(() =>
+        resolvePublicAddresses(host, networkInterfaces),
+      );
       if (addresses === undefined) return null;
       const response = yield* http
         .execute(

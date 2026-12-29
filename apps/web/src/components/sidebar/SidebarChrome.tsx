@@ -3,6 +3,7 @@ import {
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
   SettingsIcon,
+  GiftIcon,
   StickyNoteIcon,
   ZapIcon,
 } from "lucide-react";
@@ -12,13 +13,16 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
   useCanNavigateHistory,
   type HistoryDirection,
 } from "../../navigationHistory";
+import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
+import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import { APP_BASE_NAME } from "../../branding";
@@ -76,11 +80,11 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       )}
     >
       {backdropVariant ? <SidebarStageBackdrop variant={backdropVariant} /> : null}
-      <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)+1px-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
+      <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
         <SidebarTrigger
           variant={backdropVariant ? "media-navigation" : "ghost"}
           className="relative top-auto translate-y-0"
-          aria-label={gt("Toggle main sidebar")}
+          aria-label={gt`Toggle main sidebar`}
         />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
@@ -138,7 +142,7 @@ function HistoryNavigationButton({
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const enabled = useCanNavigateHistory(direction);
   const gt = useGT();
-  const label = direction === "back" ? gt("Go back") : gt("Go forward");
+  const label = direction === "back" ? gt`Go back` : gt`Go forward`;
   const shortcutLabel = shortcutLabelForCommand(
     keybindings,
     direction === "back" ? "navigation.back" : "navigation.forward",
@@ -188,11 +192,14 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
 }
 
 export function SidebarPrimaryNavItems() {
+  const gt = useGT();
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const pathname = useLocation({ select: (location) => location.pathname });
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
+  const isWrappedUnopened = useWrappedUnopened();
+  const [hiddenEntries] = useHiddenNavigationEntries();
   const go = (open: () => void) => {
     if (isMobile) setOpenMobile(false);
     open();
@@ -200,7 +207,7 @@ export function SidebarPrimaryNavItems() {
 
   return (
     <>
-      {pullRequestsSupported ? (
+      {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
         <SidebarMenuItem>
           <SidebarMenuButton
             type="button"
@@ -219,7 +226,7 @@ export function SidebarPrimaryNavItems() {
           </SidebarMenuButton>
         </SidebarMenuItem>
       ) : null}
-      {issuesSupported ? (
+      {issuesSupported && !hiddenEntries.includes("issues") ? (
         <SidebarMenuItem>
           <SidebarMenuButton
             type="button"
@@ -235,18 +242,20 @@ export function SidebarPrimaryNavItems() {
           </SidebarMenuButton>
         </SidebarMenuItem>
       ) : null}
-      <SidebarMenuItem>
-        <SidebarMenuButton
-          type="button"
-          isActive={pathname.startsWith("/usage")}
-          onClick={() => go(() => void navigate({ to: "/usage" }))}
-        >
-          <ChartNoAxesColumnIcon />
-          <span>
-            <T>Usage</T>
-          </span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
+      {!hiddenEntries.includes("usage") ? (
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            type="button"
+            isActive={pathname.startsWith("/usage")}
+            onClick={() => go(() => void navigate({ to: "/usage" }))}
+          >
+            <ChartNoAxesColumnIcon />
+            <span>
+              <T>Usage</T>
+            </span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      ) : null}
       <SidebarMenuItem>
         <SidebarMenuButton
           type="button"
@@ -271,6 +280,22 @@ export function SidebarPrimaryNavItems() {
           </span>
         </SidebarMenuButton>
       </SidebarMenuItem>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          type="button"
+          isActive={pathname.startsWith("/wrapped")}
+          onClick={() => go(() => void navigate({ to: "/wrapped" }))}
+        >
+          <GiftIcon />
+          <span>{gt`Wrapped 2026`}</span>
+          {isWrappedUnopened ? (
+            <span
+              aria-hidden
+              className="absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-primary"
+            />
+          ) : null}
+        </SidebarMenuButton>
+      </SidebarMenuItem>
     </>
   );
 }
@@ -282,6 +307,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
+  const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -298,6 +324,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
 
   return (
+    // Keep room for undo and updates at the minimum sidebar width.
     <SidebarMenu className="flex-row items-center">
       <SidebarMenuItem className="min-w-0 flex-1">
         {isOnUtilityPage ? (
@@ -313,23 +340,38 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             <span>
               <T>Settings</T>
             </span>
+            {hasMcpFailures ? (
+              <span
+                aria-hidden
+                className="absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-warning"
+              />
+            ) : null}
           </SidebarMenuButton>
         )}
       </SidebarMenuItem>
       <SidebarThreadUndoNotice />
+      <SidebarHostPressureWarning />
       <SidebarUpdatePill />
     </SidebarMenu>
   );
 });
 
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+  isElectron,
+}: {
+  isElectron: boolean;
+}) {
   return (
-    <SidebarFooter>
-      <SidebarHostPressureWarning />
-      <SidebarProviderUpdatePill />
-      <SidebarUpdateArchitectureWarning />
-      <SpotifyMiniPlayer />
-      <SidebarUtilityMenu />
+    <SidebarFooter className="@container">
+      {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
+      <div className="-mb-1 flex flex-col gap-2 empty:hidden">
+        <SidebarProviderUpdatePill />
+        <SidebarUpdateArchitectureWarning />
+        <SpotifyMiniPlayer />
+      </div>
+      <div className={cn(isElectron && "drag-region")}>
+        <SidebarUtilityMenu />
+      </div>
     </SidebarFooter>
   );
 });
