@@ -45,7 +45,8 @@ vi.mock(import("../../state/projects"), async (original) => {
 });
 
 import { render } from "../../../test/render";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { fileTabKey, useWorkspaceTabsStore } from "../workspaceTabs/workspaceTabsStore";
 import { ProjectFilePicker } from "./ProjectFilePicker";
 
 function searchAtom(query: string) {
@@ -85,7 +86,7 @@ describe("useProjectFilePickerQuery", () => {
       { router: false },
     );
     using openFile = vi
-      .spyOn(useRightPanelStore.getState(), "openFile")
+      .spyOn(useWorkspaceTabsStore.getState(), "showSurface")
       .mockImplementation(() => {});
 
     await vi.waitFor(() => expect(searches.requested).toContain(""));
@@ -118,7 +119,9 @@ describe("useProjectFilePickerQuery", () => {
       .toHaveAttribute("data-active", "true");
 
     await userEvent.keyboard("{Enter}");
-    expect(openFile).toHaveBeenCalledExactlyOnceWith(activeThreadRef, "src/delta.ts");
+    expect(openFile).toHaveBeenCalledExactlyOnceWith(
+      fileTabKey(scopedThreadKey(activeThreadRef), "src/delta.ts"),
+    );
     expect(setOpen).toHaveBeenCalledWith(false);
   });
 });

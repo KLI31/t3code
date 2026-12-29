@@ -70,7 +70,7 @@ export function SidebarThreadHeader({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex h-8 min-w-0 items-center gap-1">
+      <div className="isolate flex h-8 min-w-0 items-center gap-1">
         <div className="flex min-w-0 flex-1">{projectSwitcher}</div>
         <SidebarHeaderIconButton
           label={gt`Search everything`}
