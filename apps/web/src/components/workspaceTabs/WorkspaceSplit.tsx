@@ -13,18 +13,21 @@ import {
 
 import { useDiffPanelStore } from "../../diffPanelStore";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
+import { lazyPanel } from "../../lib/lazyPanel";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../../state/shell";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import ChatView from "../ChatView";
 import { BackgroundThreadContext } from "../chat/backgroundThread";
 import { isAppModalPage } from "../sidebar/mainAppLocation";
 import { Button } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
 import { snapSplitRatio, useWorkspaceTabsStore } from "./workspaceTabsStore";
+
+// A static import would put the whole chat in the startup bundle.
+const ChatView = lazyPanel(() => import("../ChatView"));
 
 /** Routes `ref` into the main pane; the thread it replaces takes the split pane. */
 export function useShowThreadInMain() {
