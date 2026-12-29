@@ -1,4 +1,4 @@
-import type { VcsHistoryCommit, VcsHistoryRef } from "@t3tools/contracts";
+import type { VcsHistoryCommit, VcsHistoryRef } from "@t3tools/contracts/git";
 
 /** `git log` format read by {@link parseGitHistoryLog}; use with `--decorate=full`. */
 export const GIT_HISTORY_LOG_FORMAT = "--format=%H%x00%h%x00%P%x00%an%x00%at%x00%D%x00%s%x1e";

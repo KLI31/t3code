@@ -1,37 +1,39 @@
-import {
-  AuthPreviewOperateScope,
-  type EnvironmentId,
-  type ScopedProjectRef,
-} from "@t3tools/contracts";
+import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { AnyRouter } from "@tanstack/react-router";
-import { msg } from "gt-react";
+import { msg, mSource, type M } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
-import { m } from "~/i18n/messages";
 import { isPreviewAvailableFor } from "../browser/previewRuntime";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { dispatchPreviewAction, type PreviewAction } from "../components/preview/previewActionBus";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
+import { isBrowserSurfaceFocused, isPanelFindAvailable } from "../lib/previewFocus";
 import {
   createNewThreadHandler,
   readLastUsedProjectKey,
   resolveDefaultProjectRef,
 } from "../hooks/useHandleNewThread";
 import { getClientSettings } from "../hooks/useSettings";
-import { isBrowserSurfaceFocused } from "../lib/previewFocus";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
-import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
 import { createScratchProjectActions } from "../hooks/useScratchProject";
 import {
   resolveNewThreadProjectRef,
   resolveThreadActionProjectRef,
   startNewThreadFromContext,
 } from "../lib/chatThreadActions";
-import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
+import { readNewThreadProjectRef } from "../lib/newThreadProject";
+import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import {
+  buildSidebarProjectSnapshots,
+  resolveSidebarProjectScopeKeys,
+} from "../sidebarProjectGrouping";
 import { readProjects, readThreadShell } from "../state/entities";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
+import { readPagePanelRef } from "../state/pagePanel";
 import { environmentPresentations } from "../state/presentation";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { readEnvironmentScope } from "../state/session";
@@ -39,28 +41,32 @@ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../termina
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
-import { type CommandHandler, registerCommands } from "./dispatcher";
+import { type CommandHandler, type CommandHandlers, registerCommands } from "./dispatcher";
 
 const CHAT_ROUTE_ID = "/_chat";
 
 /** Where "New thread" starts, read at click time; null means ask which project. */
-export function readNewThreadProjectRef(
+export function readNewThreadTarget(
   contextProjectRef: ScopedProjectRef | null,
 ): ScopedProjectRef | null {
-  const settings = getClientSettings();
+  const { sidebarExcludedEnvironmentIds, sidebarProjectScopeKeys } = useUiStateStore.getState();
+  const settings = selectProjectGroupingSettings(getClientSettings());
   // Grouped like the sidebar, so the button, the shortcut and the tab bar agree.
   const groups = buildSidebarProjectSnapshots({
     projects: readProjects(),
+    excludedEnvironmentIds: new Set(sidebarExcludedEnvironmentIds),
     groupScratchProjects: true,
-    settings: selectProjectGroupingSettings(settings),
+    settings,
     primaryEnvironmentId: appAtomRegistry.get(primaryEnvironmentIdAtom),
     resolveEnvironmentLabel: () => null,
   });
-  return resolveNewThreadProjectRef({
+  const target = resolveNewThreadProjectRef({
     groups,
-    scopeKeys: useUiStateStore.getState().sidebarProjectScopeKeys,
+    scopeKeys: resolveSidebarProjectScopeKeys({ groups, keys: sidebarProjectScopeKeys, settings }),
+    hasEnvironmentFilter: sidebarExcludedEnvironmentIds.length > 0,
     contextProjectRef,
   });
+  return target && readNewThreadProjectRef(target);
 }
 
 /**
@@ -68,7 +74,7 @@ export function readNewThreadProjectRef(
  * modal page (Settings, Usage) covers it. Everything is read at event time, so
  * the scope is registered once instead of re-registering on every store change.
  */
-export function installChatRouteCommands(router: AnyRouter): () => void {
+export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () => void {
   const handleNewThread = createNewThreadHandler(router);
   const scratch = createScratchProjectActions({
     environments: () =>
@@ -120,7 +126,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         appAtomRegistry.get(defaultProjectFallbackReadyAtom(lastUsedProjectKey)),
         selectProjectGroupingSettings(getClientSettings()),
       ),
-      handleNewThread,
+      handleNewThread: (ref: ScopedProjectRef) => handleNewThread(readNewThreadProjectRef(ref)),
     };
   };
   const canOperatePreview = (environmentId: EnvironmentId) =>
@@ -146,16 +152,18 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       const environmentId = readRouteEnvironmentId();
       if (environmentId && canOperatePreview(environmentId)) dispatchPreviewAction(action);
     };
-  // Unclaimed, zoom keys reach the desktop menu accelerators or the browser's own zoom.
-  const zoomCommand =
-    (action: PreviewAction): CommandHandler =>
-    (event) => {
-      if (!isBrowserSurfaceFocused()) return false;
-      previewCommand(action)(event);
-    };
+
+  const browserCommands: CommandHandlers = {
+    "preview.refresh": previewCommand("refresh"),
+    "preview.focusUrl": previewCommand("focus-url"),
+    "preview.zoomIn": previewCommand("zoom-in"),
+    "preview.zoomOut": previewCommand("zoom-out"),
+    "preview.resetZoom": previewCommand("reset-zoom"),
+  };
 
   return registerCommands(
     {
+      ...browserCommands,
       "chat.newLocal": startNewLocal,
       "chat.newWithoutProject": (event) => {
         const { activeThread, activeDraftThread } = readThreadContext();
@@ -168,9 +176,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       },
       "chat.new": (event) => {
         claim(event);
-        const projectRef = readNewThreadProjectRef(
-          resolveThreadActionProjectRef(readThreadContext()),
-        );
+        const projectRef = readNewThreadTarget(resolveThreadActionProjectRef(readThreadContext()));
         if (projectRef) void handleNewThread(projectRef);
         else openCommandPalette({ open: "new-thread-in" });
       },
@@ -192,15 +198,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         }
         dispatchPreviewAction("toggle-panel");
       },
-      "preview.refresh": previewCommand("refresh"),
-      "preview.focusUrl": previewCommand("focus-url"),
-      "preview.zoomIn": zoomCommand("zoom-in"),
-      "preview.zoomOut": zoomCommand("zoom-out"),
-      "preview.resetZoom": zoomCommand("reset-zoom"),
-      // Unclaimed, the browser's own find runs when no thread handles panel find.
       "preview.find": (event) => {
-        const environmentId = readRouteEnvironmentId();
-        if (!environmentId || !canOperatePreview(environmentId)) return false;
         claim(event);
         dispatchPreviewAction("find");
       },
@@ -210,6 +208,13 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         router.state.matches.some((match) => match.routeId === CHAT_ROUTE_ID) &&
         !router.state.matches.some((match) => isAppModalPage(match.pathname)) &&
         !isCommandPaletteOpen(),
+      available: (command) => {
+        if (command in browserCommands) return isBrowserSurfaceFocused();
+        if (command !== "preview.find") return true;
+        if (!isPanelFindAvailable()) return false;
+        const environmentId = readRouteEnvironmentId();
+        return environmentId !== null && canOperatePreview(environmentId);
+      },
       context: () => {
         const threadRef = readRouteThreadRef();
         return {
@@ -219,7 +224,11 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
                 threadRef,
               ).terminalOpen
             : false,
+          rightPanelOpen: isRightPanelOpen(
+            threadRef ?? readPagePanelRef(router.state.location.pathname),
+          ),
           previewOpen: readPreviewOpen(),
+          draftThreadRoute: readRouteTarget()?.kind === "draft",
         };
       },
       onKeyDown: (event) => {

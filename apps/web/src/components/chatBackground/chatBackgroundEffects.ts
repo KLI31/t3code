@@ -1,6 +1,6 @@
 // Effect algorithms adapted from monocode (MIT, Copyright (c) 2026 Nick),
 // src/features/settings/model/newThreadBackgroundEffects.worker.ts.
-import type { ChatBackgroundEffect } from "@t3tools/contracts";
+import type { ChatBackgroundEffect } from "@t3tools/contracts/settings";
 
 export interface EffectSource {
   readonly width: number;

@@ -1,5 +1,5 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 // The store binds its persist storage at import, and Node has no localStorage.
@@ -10,10 +10,13 @@ vi.hoisted(() => {
 import {
   draftTabKey,
   fileTabKey,
+  MAX_TABS,
   parseWorkspaceTab,
+  scopedTabKeys,
   snapSplitRatio,
   terminalTabKey,
   useWorkspaceTabsStore,
+  type WorkspaceTab,
 } from "./workspaceTabsStore";
 
 const threadRef = scopeThreadRef(EnvironmentId.make("env-1"), ThreadId.make("thread-1"));
@@ -87,16 +90,54 @@ describe("workspace tabs", () => {
     store.move("a", "c");
     expect(useWorkspaceTabsStore.getState().keys).toEqual(["c", "b", "a"]);
 
-    for (let index = 0; index < 12; index += 1) store.open(`t${index}`);
+    for (let index = 0; index < MAX_TABS; index += 1) store.open(`t${index}`);
     const { keys } = useWorkspaceTabsStore.getState();
     expect(keys.slice(0, 2)).toEqual(["c", "b"]);
-    expect(keys).toHaveLength(12);
+    expect(keys).toHaveLength(MAX_TABS);
     expect(keys).not.toContain("a");
 
     store.replace("b", "b-thread");
     store.togglePin("c");
     expect(useWorkspaceTabsStore.getState().keys.slice(0, 2)).toEqual(["b-thread", "c"]);
     expect(useWorkspaceTabsStore.getState().pinned).toEqual(["b-thread"]);
+  });
+});
+
+describe("scopedTabKeys", () => {
+  it("shows the scoped projects' threads, drafts and their files, and keeps the tabs on screen", () => {
+    const other = scopedThreadKey(scopeThreadRef(EnvironmentId.make("env-1"), ThreadId.make("t2")));
+    const draftThread = scopedThreadKey(
+      scopeThreadRef(EnvironmentId.make("env-1"), ThreadId.make("draft-thread")),
+    );
+    const keys = [
+      threadKey,
+      fileTabKey(threadKey, "a.ts"),
+      other,
+      terminalTabKey(other, "term-1"),
+      draftTabKey("draft-in"),
+      draftTabKey("draft-out"),
+      fileTabKey(draftThread, "b.ts"),
+    ];
+    const scope = {
+      projectRefs: [
+        { environmentId: EnvironmentId.make("env-1"), projectId: ProjectId.make("p1") },
+      ],
+      threadKeys: new Set([threadKey]),
+    };
+    const draftProjectKey = (tab: WorkspaceTab) =>
+      (tab.kind === "draft" && tab.draftId === "draft-in") ||
+      (tab.kind === "file" && scopedThreadKey(tab.threadRef) === draftThread)
+        ? "env-1:p1"
+        : "env-1:p2";
+
+    expect(scopedTabKeys(keys, null, draftProjectKey)).toBe(keys);
+    expect(scopedTabKeys(keys, scope, draftProjectKey)).toEqual([
+      threadKey,
+      fileTabKey(threadKey, "a.ts"),
+      draftTabKey("draft-in"),
+      fileTabKey(draftThread, "b.ts"),
+    ]);
+    expect(scopedTabKeys(keys, scope, draftProjectKey, other, null)).toContain(other);
   });
 });
 

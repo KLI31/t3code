@@ -6,7 +6,7 @@ import {
   type ChatBackgroundScope,
 } from "@t3tools/contracts/settings";
 import type { CSSProperties } from "react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, type Msg, T, useGT, useMessages } from "gt-react";
 
 import {
   removeChatBackgroundImage,
@@ -20,15 +20,15 @@ import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayo
 import { useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
-const EFFECT_LABELS: Record<ChatBackgroundEffect, string> = {
+const EFFECT_LABELS: Record<ChatBackgroundEffect, string | Msg> = {
   none: msg("None"),
-  dither: msg("Dither (default)", { $context: "background effect" }),
-  halftone: msg("Halftone", { $context: "background effect" }),
+  dither: msg({ context: "background effect" })`Dither (default)`,
+  halftone: msg({ context: "background effect" })`Halftone`,
   ascii: "ASCII",
-  scanlines: msg("Scanlines", { $context: "background effect" }),
+  scanlines: msg({ context: "background effect" })`Scanlines`,
 };
 
-const SCOPE_LABELS: Record<ChatBackgroundScope, string> = {
+const SCOPE_LABELS: Record<ChatBackgroundScope, string | Msg> = {
   empty: msg("New threads"),
   all: msg("All threads (default)"),
 };
@@ -56,10 +56,10 @@ export function ChatBackgroundSettings() {
   } as CSSProperties;
 
   return (
-    <SettingsSection id="appearance-chat-background" title={gt("Chat background")}>
+    <SettingsSection id="appearance-chat-background" title={gt`Chat background`}>
       <SettingsRow
         {...searchableSetting("chat-background-image")}
-        description={gt("Show your own artwork behind the chat. It stays on this device.")}
+        description={gt`Show your own artwork behind the chat. It stays on this device.`}
         control={
           <div className="flex items-center gap-2">
             {preview ? (
@@ -67,8 +67,8 @@ export function ChatBackgroundSettings() {
             ) : null}
             <Button size="sm" variant="outline" render={<label />}>
               {preview
-                ? gt("Replace", { $context: "verb, replaces the background image" })
-                : gt("Choose image")}
+                ? gt({ context: "verb, replaces the background image" })`Replace`
+                : gt`Choose image`}
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/gif,image/webp"
@@ -78,7 +78,7 @@ export function ChatBackgroundSettings() {
                   event.currentTarget.value = "";
                   if (file) {
                     setChatBackgroundImage(file).catch((error: unknown) =>
-                      reportError(gt("Could not set the chat background"), error),
+                      reportError(gt`Could not set the chat background`, error),
                     );
                   }
                 }}
@@ -90,7 +90,7 @@ export function ChatBackgroundSettings() {
                 variant="ghost"
                 onClick={() =>
                   removeChatBackgroundImage().catch((error: unknown) =>
-                    reportError(gt("Could not remove the chat background"), error),
+                    reportError(gt`Could not remove the chat background`, error),
                   )
                 }
               >
@@ -102,13 +102,11 @@ export function ChatBackgroundSettings() {
       />
       <SettingsRow
         {...searchableSetting("chat-background-effect")}
-        description={gt(
-          "Rebuild the artwork as dithered pixels, print dots, characters, or display lines.",
-        )}
+        description={gt`Rebuild the artwork as dithered pixels, print dots, characters, or display lines.`}
         resetAction={
           settings.chatBackgroundEffect !== DEFAULT_UNIFIED_SETTINGS.chatBackgroundEffect ? (
             <SettingResetButton
-              ariaLabel={gt("Reset background effect to default")}
+              ariaLabel={gt`Reset background effect to default`}
               onClick={() =>
                 updateSettings({
                   chatBackgroundEffect: DEFAULT_UNIFIED_SETTINGS.chatBackgroundEffect,
@@ -127,7 +125,7 @@ export function ChatBackgroundSettings() {
             <SelectTrigger
               size="sm"
               className="w-full min-w-0 sm:w-52"
-              aria-label={gt("Background effect")}
+              aria-label={gt`Background effect`}
             >
               <SelectValue>{m(EFFECT_LABELS[settings.chatBackgroundEffect])}</SelectValue>
             </SelectTrigger>
@@ -143,13 +141,11 @@ export function ChatBackgroundSettings() {
       />
       <SettingsRow
         {...searchableSetting("chat-background-scope")}
-        description={gt(
-          "Show the artwork only while starting a thread, or behind every conversation.",
-        )}
+        description={gt`Show the artwork only while starting a thread, or behind every conversation.`}
         resetAction={
           settings.chatBackgroundScope !== DEFAULT_UNIFIED_SETTINGS.chatBackgroundScope ? (
             <SettingResetButton
-              ariaLabel={gt("Reset background scope to default")}
+              ariaLabel={gt`Reset background scope to default`}
               onClick={() =>
                 updateSettings({
                   chatBackgroundScope: DEFAULT_UNIFIED_SETTINGS.chatBackgroundScope,
@@ -168,7 +164,7 @@ export function ChatBackgroundSettings() {
             <SelectTrigger
               size="sm"
               className="w-full min-w-0 sm:w-52"
-              aria-label={gt("Show background on")}
+              aria-label={gt`Show background on`}
             >
               <SelectValue>{m(SCOPE_LABELS[settings.chatBackgroundScope])}</SelectValue>
             </SelectTrigger>
@@ -181,11 +177,11 @@ export function ChatBackgroundSettings() {
       />
       <SettingsRow
         {...searchableSetting("chat-background-opacity")}
-        description={gt("How strongly the artwork shows through.")}
+        description={gt`How strongly the artwork shows through.`}
         resetAction={
           settings.chatBackgroundOpacity !== DEFAULT_UNIFIED_SETTINGS.chatBackgroundOpacity ? (
             <SettingResetButton
-              ariaLabel={gt("Reset background visibility to default")}
+              ariaLabel={gt`Reset background visibility to default`}
               onClick={() =>
                 updateSettings({
                   chatBackgroundOpacity: DEFAULT_UNIFIED_SETTINGS.chatBackgroundOpacity,
@@ -203,7 +199,7 @@ export function ChatBackgroundSettings() {
               {settings.chatBackgroundOpacity}%
             </output>
             <input
-              aria-label={gt("Background visibility")}
+              aria-label={gt`Background visibility`}
               className="settings-slider min-w-0 flex-1"
               id="chat-background-opacity"
               max={MAX_CHAT_BACKGROUND_OPACITY}

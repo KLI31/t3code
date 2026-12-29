@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { sortScopedProjectsForSidebar } from "../components/Sidebar.logic";
 import { Kbd } from "../components/ui/kbd";
 import { Textarea } from "../components/ui/textarea";
-import { useProjects, useThreadShells } from "../state/entities";
+import { useProjects, useVisibleThreadShells } from "../state/entities";
 
 const PROMPT_ID = "quick-composer-prompt";
 
@@ -19,7 +19,7 @@ function QuickComposerRoute() {
   const gt = useGT();
   const bridge = window.desktopBridge?.quickComposer;
   const projects = useProjects();
-  const threads = useThreadShells();
+  const threads = useVisibleThreadShells();
   const choices = sortScopedProjectsForSidebar(
     projects.filter((project) => project.isScratch !== true && !project.archivedAt),
     threads,
@@ -64,9 +64,7 @@ function QuickComposerRoute() {
         rows={3}
         autoFocus
         placeholder={
-          project
-            ? gt("Start a thread in {project}…", { project: project.title })
-            : gt("Loading projects…")
+          project ? gt`Start a thread in ${{ project: project.title }}…` : gt`Loading projects…`
         }
         value={prompt}
         onChange={(event) => setPrompt(event.target.value)}
@@ -80,7 +78,7 @@ function QuickComposerRoute() {
       <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
         {/* Native select: its list may extend past this small window. */}
         <select
-          aria-label={gt("Project", { $context: "noun, project picker" })}
+          aria-label={gt({ context: "noun, project picker" })`Project`}
           className="min-w-0 max-w-80 truncate rounded-md border border-input bg-background px-2 py-1 text-foreground"
           value={project ? keyOf(project) : ""}
           disabled={choices.length === 0}

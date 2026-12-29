@@ -1,4 +1,4 @@
-import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { useGT } from "gt-react";
 import { memo, useRef } from "react";
 import { EllipsisIcon } from "lucide-react";
@@ -45,8 +45,7 @@ export const CompactComposerControlsMenu = memo(function CompactComposerControls
             ref={triggerRef}
             size={size}
             className="shrink-0"
-            aria-label={gt("More composer controls")}
-
+            aria-label={gt`More composer controls`}
             data-composer-shortcut={props.showPermissions !== false ? "composer.mode" : undefined}
           />
         }
@@ -57,7 +56,7 @@ export const CompactComposerControlsMenu = memo(function CompactComposerControls
         {props.showInteractionModeToggle ? (
           <>
             <div className="px-2 py-1.5 font-medium text-muted-foreground text-xs">
-              {gt("Mode", { $context: "composer interaction mode heading" })}
+              {gt({ context: "composer interaction mode heading" })`Mode`}
             </div>
             <MenuRadioGroup
               value={props.interactionMode}
@@ -67,10 +66,10 @@ export const CompactComposerControlsMenu = memo(function CompactComposerControls
               }}
             >
               <MenuRadioItem value="default">
-                {gt("Chat", { $context: "composer interaction mode" })}
+                {gt({ context: "composer interaction mode" })`Chat`}
               </MenuRadioItem>
               <MenuRadioItem value="plan">
-                {gt("Plan", { $context: "composer interaction mode" })}
+                {gt({ context: "composer interaction mode" })`Plan`}
               </MenuRadioItem>
             </MenuRadioGroup>
             {props.showPermissions !== false ? <MenuDivider /> : null}

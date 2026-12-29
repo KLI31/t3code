@@ -74,6 +74,7 @@ export function PullRequestCandidatePicker<T>({
 
   return (
     <Combobox
+      modal
       items={keys}
       filteredItems={keys}
       filter={null}
@@ -91,6 +92,9 @@ export function PullRequestCandidatePicker<T>({
           return;
         }
         onOpenChange(nextOpen);
+      }}
+      onOpenChangeComplete={(nextOpen) => {
+        if (!nextOpen) onQueryChange("");
       }}
     >
       <ComboboxTrigger

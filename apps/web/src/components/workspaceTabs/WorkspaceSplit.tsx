@@ -1,5 +1,5 @@
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { Maximize2Icon, XIcon } from "lucide-react";
@@ -13,18 +13,21 @@ import {
 
 import { useDiffPanelStore } from "../../diffPanelStore";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
+import { lazyPanel } from "../../lib/lazyPanel";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../../state/shell";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import ChatView from "../ChatView";
 import { BackgroundThreadContext } from "../chat/backgroundThread";
 import { isAppModalPage } from "../sidebar/mainAppLocation";
 import { Button } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
 import { snapSplitRatio, useWorkspaceTabsStore } from "./workspaceTabsStore";
+
+// A static import would put the whole chat in the startup bundle.
+const ChatView = lazyPanel(() => import("../ChatView"));
 
 /** Routes `ref` into the main pane; the thread it replaces takes the split pane. */
 export function useShowThreadInMain() {
@@ -90,7 +93,7 @@ export function WorkspaceSplit({ children }: { children: ReactNode }) {
           <div
             role="separator"
             tabIndex={0}
-            aria-label={gt("Resize split")}
+            aria-label={gt`Resize split`}
             aria-orientation={vertical ? "horizontal" : "vertical"}
             aria-valuenow={Math.round(shown.ratio * 100)}
             onPointerDown={(event) => {
@@ -162,18 +165,18 @@ function WorkspaceSplitPane({ splitKey }: { splitKey: string }) {
     <SidebarInset data-side-chat-pane className="min-h-0 overflow-hidden">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
         <span className="min-w-0 flex-1 truncate text-xs font-medium">
-          {shell?.title ?? gt("Thread", { $context: "noun, fallback title for a conversation" })}
+          {shell?.title ?? gt({ context: "noun, fallback title for a conversation" })`Thread`}
         </span>
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={gt("Open in main pane")}
+          aria-label={gt`Open in main pane`}
           disabled={!threadRef}
           onClick={() => threadRef && showThreadInMain(threadRef)}
         >
           <Maximize2Icon />
         </Button>
-        <Button variant="ghost" size="icon-xs" aria-label={gt("Close split")} onClick={closeSplit}>
+        <Button variant="ghost" size="icon-xs" aria-label={gt`Close split`} onClick={closeSplit}>
           <XIcon />
         </Button>
       </div>

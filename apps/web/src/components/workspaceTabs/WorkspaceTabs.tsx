@@ -1,18 +1,17 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopedProjectKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  type ScopedThreadRef,
-  TAB_JUMP_KEYBINDING_COMMANDS,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/keybindings";
 import { useNavigate } from "@tanstack/react-router";
-import type { ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   FileCodeIcon,
   MessageSquareIcon,
+  ListTodoIcon,
   NotebookTextIcon,
   PinIcon,
   PlusIcon,
@@ -22,7 +21,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import {
   type DragEvent,
   type HTMLAttributes,
@@ -36,9 +35,9 @@ import {
 } from "react";
 
 import { isElectron } from "../../env";
-import { m } from "../../i18n/messages";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
-import { readNewThreadProjectRef } from "../../shortcuts/chatRouteCommands";
+import { useSidebarScopedProjectRefs } from "../../hooks/useSidebarScopedProjectRefs";
+import { readNewThreadTarget } from "../../shortcuts/chatRouteCommands";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { resolveThreadActionProjectRef } from "../../lib/chatThreadActions";
@@ -55,7 +54,7 @@ import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { ThreadRenameInput } from "../sidebar/SidebarThreadRow";
 import { toastManager } from "../ui/toast";
-import { readThreadShell, useThreadShell } from "../../state/entities";
+import { readThreadShell, useProjectThreadKeys, useThreadShell } from "../../state/entities";
 import { primaryServerProvidersAtom } from "../../state/server";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../../workspaceTitlebar";
@@ -72,6 +71,7 @@ import {
   draftTabKey,
   neighborTabKey,
   parseWorkspaceTab,
+  scopedTabKeys,
   useWorkspaceTabsStore,
   type WorkspaceTab,
   type WorkspaceTabGroup,
@@ -168,13 +168,13 @@ function Tab({
       {pinned ? (
         <PinIcon
           role="img"
-          aria-label={gt("Pinned")}
+          aria-label={gt`Pinned`}
           className="pointer-events-none absolute right-2 size-3 text-muted-foreground"
         />
       ) : (
         <button
           type="button"
-          aria-label={gt("Close {label}", { label })}
+          aria-label={gt`Close ${{ label }}`}
           onClick={onClose}
           className={cn(
             "absolute right-1 grid size-5 place-items-center rounded-sm text-muted-foreground outline-hidden group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -244,6 +244,16 @@ function surfaceOwnerKey(threadRef: ScopedThreadRef): string {
   return draftId && !readThreadShell(threadRef) ? draftTabKey(draftId) : scopedThreadKey(threadRef);
 }
 
+/** The project of a draft tab, or of a file or terminal tab whose thread is still a draft. */
+function draftTabProjectKey(tab: WorkspaceTab): string | null {
+  const drafts = useComposerDraftStore.getState();
+  const session =
+    tab.kind === "draft"
+      ? drafts.getDraftSession(DraftId.make(tab.draftId))
+      : drafts.getDraftSessionByRef(tab.threadRef);
+  return session ? scopedProjectKey(session) : null;
+}
+
 function ThreadTab({
   threadRef,
   rename,
@@ -301,7 +311,7 @@ function DraftTab({ draftId, ...props }: TabProps & { draftId: string }) {
   return (
     <Tab
       icon={<SquarePenIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-      label={gt("New thread")}
+      label={gt`New thread`}
       {...props}
     />
   );
@@ -332,7 +342,7 @@ function WorkspaceTabButton({
           icon={
             <SquareTerminalIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           }
-          label={gt("Terminal")}
+          label={gt`Terminal`}
           {...props}
         />
       );
@@ -377,7 +387,7 @@ function TabGroupLabel({
         {dot}
         <ThreadRenameInput
           title={title ?? group.title}
-          ariaLabel={gt("Group name")}
+          ariaLabel={gt`Group name`}
           onTitleChange={setTitle}
           onCommit={() => {
             setTitle(null);
@@ -395,7 +405,7 @@ function TabGroupLabel({
     <button
       type="button"
       aria-expanded={!group.collapsed}
-      aria-label={gt("{name}, {count} tabs", { name: groupLabel(group), count: tabCount })}
+      aria-label={gt`${{ name: groupLabel(group) }}, ${{ count: tabCount }} tabs`}
       draggable
       {...drag}
       onClick={onToggle}
@@ -414,7 +424,9 @@ function TabGroupLabel({
 export function WorkspaceTabs() {
   const navigate = useNavigate();
   const routeTarget = useThreadRouteTarget();
-  const keys = useWorkspaceTabsStore((state) => state.keys);
+  const allKeys = useWorkspaceTabsStore((state) => state.keys);
+  const scopedProjectRefs = useSidebarScopedProjectRefs();
+  const scopedThreadKeys = useProjectThreadKeys(scopedProjectRefs ?? []);
   const surfaceKey = useWorkspaceTabsStore((state) => state.surfaceKey);
   const openTab = useWorkspaceTabsStore((state) => state.open);
   const closeTab = useWorkspaceTabsStore((state) => state.close);
@@ -446,6 +458,7 @@ export function WorkspaceTabs() {
   const [menuTarget, setMenuTarget] = useState<TabMenuTarget | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const gt = useGT();
+  const m = useMessages();
   const groupLabel = useGroupLabel();
   const moveGroup = useWorkspaceTabsStore((state) => state.moveGroup);
   const navRef = useRef<HTMLElement>(null);
@@ -468,7 +481,9 @@ export function WorkspaceTabs() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the routed thread or draft in the persisted tab store, and leaves a file or terminal tab once another one is routed
   useEffect(() => {
     if (!routedKey) return;
-    const { surfaceKey: shown, keys: openKeys } = useWorkspaceTabsStore.getState();
+    const tabsState = useWorkspaceTabsStore.getState();
+    const shown = tabsState.surfaceKey;
+    const openKeys = tabsState.keys;
     const drafts = useComposerDraftStore.getState();
     // A sent draft's tab becomes its thread's tab; tabs of discarded drafts go away.
     let promotedFrom: string | null = null;
@@ -582,6 +597,20 @@ export function WorkspaceTabs() {
       .finished.then(remove, remove);
   };
 
+  // A project picked in the sidebar narrows the bar to its tabs; the ones on screen stay.
+  const projectScope = scopedProjectRefs && {
+    projectRefs: scopedProjectRefs,
+    threadKeys: scopedThreadKeys,
+  };
+  const keys = scopedTabKeys(
+    allKeys,
+    projectScope,
+    draftTabProjectKey,
+    routedKey,
+    activeKey,
+    splitKey,
+  );
+
   const showThread = useShowThreadInMain();
   const splitShown = splitKey !== null && splitKey !== routedKey;
   const groupById = new Map(groups.map((group) => [group.id, group]));
@@ -622,6 +651,32 @@ export function WorkspaceTabs() {
       if (draftId) showDraft(draftId);
     }
   };
+
+  // Switching projects leaves the other project's tab for this one's last tab, or a new thread in it.
+  const followProjectScope = useEffectEvent(() => {
+    if (!projectScope) return;
+    const inScope = scopedTabKeys(allKeys, projectScope, draftTabProjectKey);
+    if (splitKey && !inScope.includes(splitKey)) closeSplit();
+    if (!routedKey || inScope.includes(routedKey)) return;
+    const next = inScope.findLast((key) => {
+      const kind = parseWorkspaceTab(key)?.kind;
+      return kind === "thread" || kind === "draft";
+    });
+    const nextTab = next ? parseWorkspaceTab(next) : null;
+    if (next && nextTab) select(next, nextTab);
+    else {
+      hideSurface();
+      void navigate({ to: "/" });
+    }
+  });
+  const scopeKey = scopedProjectRefs?.map(scopedProjectKey).join("\n") ?? null;
+  const followedScopeKeyRef = useRef(scopeKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a project switch in the sidebar's store moves the main pane off a tab the new scope hides; a link into another project on mount stays put
+  useEffect(() => {
+    if (followedScopeKeyRef.current === scopeKey) return;
+    followedScopeKeyRef.current = scopeKey;
+    followProjectScope();
+  }, [scopeKey]);
 
   const close = (key: string) => closeTabs([key]);
 
@@ -883,7 +938,7 @@ export function WorkspaceTabs() {
       handleNewThread: newThreadContext.handleNewThread,
     });
     const projectRef =
-      readNewThreadProjectRef(contextProjectRef) ?? (instanceId ? contextProjectRef : null);
+      readNewThreadTarget(contextProjectRef) ?? (instanceId ? contextProjectRef : null);
     if (!projectRef) {
       openCommandPalette({ open: "new-thread-in" });
       return;
@@ -913,7 +968,7 @@ export function WorkspaceTabs() {
         isElectron && "drag-region",
         COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
       )}
-      aria-label={gt("Open tabs")}
+      aria-label={gt`Open tabs`}
     >
       {segments.map((segment) => {
         const tabs = segment.keys.map((key) => {
@@ -991,7 +1046,7 @@ export function WorkspaceTabs() {
             <button
               type="button"
               data-flip-key="new-tab"
-              aria-label={gt("New tab")}
+              aria-label={gt`New tab`}
               className="ml-0.5 grid size-7.5 shrink-0 place-items-center rounded-md bg-foreground/4 text-muted-foreground opacity-65 outline-hidden [-webkit-app-region:no-drag] hover:bg-foreground/7 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:opacity-100"
             />
           }
@@ -1001,15 +1056,19 @@ export function WorkspaceTabs() {
         <MenuPopup align="start" sideOffset={6} className="min-w-60">
           <MenuItem onClick={() => void startNewThread()}>
             <SquarePenIcon />
-            {gt("New thread")}
+            {gt`New thread`}
           </MenuItem>
           <MenuItem disabled={!newTerminalTab} onClick={() => newTerminalTab?.()}>
             <SquareTerminalIcon />
-            {gt("New terminal")}
+            {gt`New terminal`}
           </MenuItem>
           <MenuItem onClick={() => void navigate({ to: "/notes" })}>
             <NotebookTextIcon />
-            {gt("Notes")}
+            {gt`Notes`}
+          </MenuItem>
+          <MenuItem onClick={() => void navigate({ to: "/tasks" })}>
+            <ListTodoIcon />
+            {gt`Tasks`}
           </MenuItem>
           {providers.length > 0 ? <MenuSeparator /> : null}
           {providers.map((provider) => (
@@ -1029,7 +1088,7 @@ export function WorkspaceTabs() {
           <MenuSeparator />
           <MenuItem onClick={() => void navigate({ to: "/settings/providers" })}>
             <SettingsIcon />
-            {gt("Agent settings…")}
+            {gt`Agent settings…`}
           </MenuItem>
         </MenuPopup>
       </Menu>

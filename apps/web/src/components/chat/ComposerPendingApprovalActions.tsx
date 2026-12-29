@@ -1,8 +1,10 @@
-import {
-  type ProviderApprovalDecision,
-  type ProviderApprovalOption,
-  type RuntimeRequestId,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProviderApprovalDecision,
+  ProviderApprovalOption,
+} from "@t3tools/contracts/providerPolicy";
+import { PROJECT_APPROVAL_LABEL } from "@t3tools/client-runtime/state/thread-requests";
 import { msg, useGT, useMessages } from "gt-react";
 import { memo } from "react";
 import {
@@ -17,8 +19,11 @@ import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import type { Unresolved } from "~/i18n/messages";
+import { useEnvironmentScope } from "../../state/session";
 
 interface ComposerPendingApprovalActionsProps {
+  environmentId: EnvironmentId;
   requestId: RuntimeRequestId;
   isResponding: boolean;
   canRespond: boolean;
@@ -33,18 +38,18 @@ interface ComposerPendingApprovalActionsProps {
 const DEFAULT_APPROVAL_OPTIONS = [
   {
     decision: "cancel",
-    label: msg("Cancel", { $context: "verb, response to an approval request" }),
+    label: msg({ context: "verb, response to an approval request" })`Cancel`,
   },
   {
     decision: "decline",
-    label: msg("Decline", { $context: "verb, response to an approval request" }),
+    label: msg({ context: "verb, response to an approval request" })`Decline`,
   },
   { decision: "acceptForSession", label: msg("Always allow this session") },
   {
     decision: "accept",
-    label: msg("Approve", { $context: "verb, response to an approval request" }),
+    label: msg({ context: "verb, response to an approval request" })`Approve`,
   },
-] satisfies ReadonlyArray<ProviderApprovalOption>;
+] satisfies ReadonlyArray<Unresolved<ProviderApprovalOption>>;
 
 // Approve first, then the standing grants, then Decline; anything else (Cancel) waits in the menu.
 const BUTTON_ORDER: ReadonlyArray<ProviderApprovalDecision> = [
@@ -63,17 +68,22 @@ const DECISION_ICON: Record<ProviderApprovalDecision, LucideIcon> = {
 };
 
 export const ComposerPendingApprovalActions = memo(function ComposerPendingApprovalActions({
+  environmentId,
   requestId,
   isResponding,
   canRespond,
   disabled = false,
-  options = DEFAULT_APPROVAL_OPTIONS,
+  options: providerOptions,
   onRespondToApproval,
 }: ComposerPendingApprovalActionsProps) {
   const gt = useGT();
   const m = useMessages();
+  const canRememberApproval = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   // Provider options carry server-authored labels; only the built-in defaults are translated.
-  const optionLabel = (label: string) => (options === DEFAULT_APPROVAL_OPTIONS ? m(label) : label);
+  const allOptions: ReadonlyArray<ProviderApprovalOption> =
+    providerOptions ??
+    DEFAULT_APPROVAL_OPTIONS.map((option) => ({ ...option, label: m(option.label) }));
+  const options = allOptions.filter((option) => option.scope !== "project" || canRememberApproval);
   const blocked = disabled || isResponding || !canRespond;
   const respond = (decision: ProviderApprovalDecision) => {
     if (!blocked) void onRespondToApproval(requestId, decision);
@@ -97,7 +107,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             onClick={() => respond(option.decision)}
           >
             <Icon aria-hidden />
-            <span className="max-w-56 truncate">{optionLabel(option.label)}</span>
+            <span className="max-w-56 truncate">{option.label}</span>
           </Button>
         );
         return option.warning ? (
@@ -111,7 +121,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
           <MenuTrigger
             disabled={blocked}
             render={
-              <Button size="icon-xs" variant="ghost" aria-label={gt("More approval options")} />
+              <Button size="icon-xs" variant="ghost" aria-label={gt`More approval options`} />
             }
           >
             <EllipsisIcon />
@@ -127,7 +137,7 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
                 >
                   {option.warning ? <TriangleAlertIcon className="size-3 text-warning" /> : null}
                   <span className="min-w-0 whitespace-normal wrap-break-word">
-                    {optionLabel(option.label)}
+                    {option.scope === "project" ? m(PROJECT_APPROVAL_LABEL) : option.label}
                   </span>
                 </MenuItem>
               );

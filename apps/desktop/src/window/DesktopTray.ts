@@ -2,72 +2,220 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Semaphore from "effect/Semaphore";
+import { msg } from "gt-i18n";
 
 import * as Electron from "electron";
 
 import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import { makeComponentLogger } from "../app/DesktopObservability.ts";
+import * as DesktopState from "../app/DesktopState.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import { m, onLocaleChange } from "../i18n/messages.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopQuickComposer from "./DesktopQuickComposer.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
+import { linuxTrayIconRegistered } from "./LinuxTrayHost.ts";
 
 export class DesktopTray extends Context.Service<
   DesktopTray,
-  { readonly initialize: Effect.Effect<void> }
+  {
+    readonly initialize: Effect.Effect<void>;
+    /** Whether closing the window leaves the app in the tray. The icon itself is always shown. */
+    readonly configure: (enabled: boolean) => Effect.Effect<void>;
+  }
 >()("@t3tools/desktop/window/DesktopTray") {}
+
+const { logWarning } = makeComponentLogger("desktop-tray");
 
 /** @public */
 export const make = Effect.gen(function* () {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const assets = yield* DesktopAssets.DesktopAssets;
+  const state = yield* DesktopState.DesktopState;
+  const desktopWindow = yield* DesktopWindow.DesktopWindow;
   const electronApp = yield* ElectronApp.ElectronApp;
   const electronWindow = yield* ElectronWindow.ElectronWindow;
-  const desktopWindow = yield* DesktopWindow.DesktopWindow;
+  const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const quickComposer = yield* DesktopQuickComposer.DesktopQuickComposer;
   const context = yield* Effect.context<never>();
-  const runFork = Effect.runForkWith(context);
-  let tray: Electron.Tray | undefined;
-  yield* Effect.addFinalizer(() => Effect.sync(() => tray?.destroy()));
+  const runPromise = Effect.runPromiseWith(context);
+  const configureMutex = yield* Semaphore.make(1);
+  let tray: Electron.Tray | null = null;
 
-  const toggleMain = Effect.gen(function* () {
-    const main = yield* electronWindow.main;
-    if (Option.isSome(main) && main.value.isVisible() && !main.value.isMinimized()) {
-      main.value.hide();
+  const toggleMain = () => {
+    void runPromise(
+      electronWindow.main.pipe(
+        Effect.flatMap((main) => {
+          if (Option.isSome(main) && main.value.isVisible() && !main.value.isMinimized()) {
+            return Effect.sync(() => main.value.hide());
+          }
+          return desktopWindow.activate;
+        }),
+        Effect.catchCause((cause) => logWarning("failed to toggle the desktop window", { cause })),
+      ),
+    );
+  };
+
+  const applyContextMenu = (target: Electron.Tray) => {
+    target.setContextMenu(
+      Electron.Menu.buildFromTemplate([
+        {
+          label: m(msg`Show/Hide ${{ appName: environment.displayName }}`),
+          click: toggleMain,
+        },
+        {
+          label: m(msg`Quick Composer`),
+          accelerator: DesktopQuickComposer.QUICK_COMPOSER_SHORTCUT,
+          registerAccelerator: false,
+          click: () => {
+            void runPromise(quickComposer.open);
+          },
+        },
+        { type: "separator" },
+        {
+          label: m(msg`Quit ${{ appName: environment.displayName }}`),
+          click: () => {
+            void runPromise(electronApp.quit);
+          },
+        },
+      ]),
+    );
+  };
+
+  const unsubscribeLocaleChange = onLocaleChange(() => {
+    if (tray === null) return;
+    try {
+      applyContextMenu(tray);
+    } catch (error) {
+      void runPromise(logWarning("failed to refresh the tray menu for locale change", { error }));
+    }
+  });
+
+  const destroyTray = Effect.sync(() => {
+    const previous = tray;
+    tray = null;
+    previous?.destroy();
+  });
+
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      unsubscribeLocaleChange();
+    }).pipe(Effect.andThen(Ref.set(state.closeToTray, false)), Effect.andThen(destroyTray)),
+  );
+
+  const ensureTray = Effect.gen(function* () {
+    if (tray !== null) return;
+    const iconPaths = yield* assets.iconPaths;
+    // Tray icons need a real image; a missing or undecodable asset leaves the
+    // feature off so window close keeps its normal quit behavior.
+    const created = yield* Effect.sync(() => {
+      if (environment.platform === "win32") {
+        const icoPath = Option.getOrNull(iconPaths.ico);
+        return icoPath === null ? null : new Electron.Tray(icoPath);
+      }
+      const pngPath = Option.getOrNull(iconPaths.png);
+      if (pngPath === null) return null;
+      const size = environment.platform === "darwin" ? 16 : 32;
+      const image = Electron.nativeImage
+        .createFromPath(pngPath)
+        .resize({ width: size, height: size });
+      return image.isEmpty() ? null : new Electron.Tray(image);
+    });
+    if (created === null) {
+      yield* logWarning("no tray icon image is available; close to tray stays off");
       return;
     }
-    yield* desktopWindow.activate.pipe(Effect.ignoreCause);
+    tray = created;
+    tray.setToolTip(environment.displayName);
+    applyContextMenu(tray);
+    // Linux trays rarely report clicks; the menu covers them.
+    tray.on("click", toggleMain);
+  });
+
+  const apply = (closeToTray: boolean) =>
+    ensureTray.pipe(
+      // macOS keeps running without windows on its own.
+      Effect.andThen(
+        Effect.suspend(() =>
+          Ref.set(
+            state.closeToTray,
+            closeToTray && tray !== null && environment.platform !== "darwin",
+          ),
+        ),
+      ),
+      Effect.catchCause((cause) =>
+        Ref.set(state.closeToTray, false).pipe(
+          Effect.andThen(
+            destroyTray.pipe(
+              Effect.catchCause((cleanupCause) =>
+                logWarning("failed to destroy the unfinished tray", { cause: cleanupCause }),
+              ),
+            ),
+          ),
+          Effect.andThen(logWarning("failed to configure the system tray", { cause })),
+        ),
+      ),
+    );
+
+  // Electron looks for a tray host only when it creates the icon, so an icon older than the host
+  // never shows up there.
+  const restoreIcon = Effect.gen(function* () {
+    if (tray === null || (yield* linuxTrayIconRegistered)) return;
+    const closeToTray = yield* Ref.get(state.closeToTray);
+    yield* destroyTray;
+    yield* apply(closeToTray);
+  }).pipe(
+    configureMutex.withPermits(1),
+    Effect.catchCause((cause) =>
+      Ref.set(state.closeToTray, false).pipe(
+        Effect.andThen(logWarning("failed to restore the tray icon", { cause })),
+      ),
+    ),
+    Effect.withSpan("desktop.tray.restoreIcon"),
+  );
+  yield* Ref.set(state.restoreTrayIcon, restoreIcon);
+
+  const revealHiddenWindow = Effect.gen(function* () {
+    const mainWindow = yield* electronWindow.currentMainOrFirst;
+    if (
+      Option.isSome(mainWindow) &&
+      !mainWindow.value.isDestroyed() &&
+      !mainWindow.value.isVisible()
+    ) {
+      yield* desktopWindow.activate.pipe(
+        Effect.catchCause((cause) =>
+          logWarning("failed to reveal the hidden desktop window", { cause }),
+        ),
+      );
+    }
   });
 
   return DesktopTray.of({
-    initialize: Effect.gen(function* () {
-      if (tray !== undefined) return;
-      const iconPath = (yield* assets.iconPaths).png;
-      if (Option.isNone(iconPath)) return;
-      const size = environment.platform === "darwin" ? 16 : 24;
-      tray = new Electron.Tray(
-        Electron.nativeImage.createFromPath(iconPath.value).resize({ width: size, height: size }),
-      );
-      tray.setToolTip(environment.displayName);
-      tray.setContextMenu(
-        Electron.Menu.buildFromTemplate([
-          {
-            label: `Show/Hide ${environment.displayName}`,
-            click: () => runFork(toggleMain),
-          },
-          {
-            label: "Quick Composer",
-            accelerator: DesktopQuickComposer.QUICK_COMPOSER_SHORTCUT,
-            registerAccelerator: false,
-            click: () => runFork(quickComposer.open),
-          },
-          { type: "separator" },
-          { label: `Quit ${environment.displayName}`, click: () => runFork(electronApp.quit) },
-        ]),
-      );
-      // Linux trays rarely report clicks; the menu above covers them.
-      tray.on("click", () => runFork(toggleMain));
-    }).pipe(Effect.withSpan("desktop.tray.initialize")),
+    initialize: clientSettings.get.pipe(
+      Effect.map((stored) => Option.isSome(stored) && stored.value.keepRunningInTray),
+      Effect.catch((error) =>
+        logWarning("could not read client settings for the tray toggle", {
+          message: error.message,
+        }).pipe(Effect.as(false)),
+      ),
+      Effect.flatMap(apply),
+      // Covers the read too, so a toggle made meanwhile is applied after it, not overwritten.
+      configureMutex.withPermits(1),
+      Effect.withSpan("desktop.tray.initialize"),
+    ),
+    configure: Effect.fn("desktop.tray.configure")(function* (enabled) {
+      yield* configureMutex
+        .withPermits(1)(
+          enabled ? apply(true) : apply(false).pipe(Effect.andThen(revealHiddenWindow)),
+        )
+        .pipe(
+          Effect.catchCause((cause) => logWarning("failed to update the system tray", { cause })),
+        );
+    }),
   });
 });
 

@@ -3,8 +3,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { ScopedThreadRef, VcsHistoryCommit } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { VcsHistoryCommit } from "@t3tools/contracts/git";
+import { T, useGT, useMessages } from "gt-react";
 import { GitBranchIcon, TagIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -14,7 +15,7 @@ import { GRAPH_CIRCLE_RADIUS, LANE_WIDTH, layoutGitGraph, rowGraph } from "~/lib
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { vcsEnvironment } from "~/state/vcs";
 import { Button } from "../ui/button";
@@ -39,7 +40,7 @@ export function GitHistoryPanel({ threadRef, cwd }: { threadRef: ScopedThreadRef
   const gt = useGT();
   const requestId = useRef(0);
   const selectedSha = useDiffPanelStore((store) => {
-    const selection = selectThreadDiffPanelSelection(store.byThreadKey, threadRef);
+    const selection = selectThreadDiffPanelSelection(store, threadRef);
     return selection.kind === "commit" ? selection.sha : null;
   });
 
@@ -56,7 +57,7 @@ export function GitHistoryPanel({ threadRef, cwd }: { threadRef: ScopedThreadRef
         setState((current) => ({
           ...current,
           loading: false,
-          error: error instanceof Error ? error.message : gt("Could not read the commit history."),
+          error: error instanceof Error ? error.message : gt`Could not read the commit history.`,
         }));
         return;
       }
@@ -95,7 +96,7 @@ export function GitHistoryPanel({ threadRef, cwd }: { threadRef: ScopedThreadRef
   );
 
   const openCommit = (sha: string) => {
-    useDiffPanelStore.getState().selectCommit(threadRef, sha);
+    useDiffPanelStore.getState().selectCommit(threadRef, sha, null);
     useRightPanelStore.getState().open(threadRef, "diff");
   };
 
@@ -107,14 +108,14 @@ export function GitHistoryPanel({ threadRef, cwd }: { threadRef: ScopedThreadRef
       <div className="flex shrink-0 items-center gap-1.5 border-b border-border/60 px-2 py-1.5">
         <GitBranchIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="max-w-[40%] shrink-0 truncate text-xs">
-          {branch ?? head?.shortSha ?? gt("History", { $context: "git commit history panel" })}
+          {branch ?? head?.shortSha ?? gt({ context: "git commit history panel" })`History`}
         </span>
         <div className="min-w-0 flex-1">
           <Input
             type="search"
             size="compact"
-            aria-label={gt("Search commits")}
-            placeholder={gt("Search loaded commits")}
+            aria-label={gt`Search commits`}
+            placeholder={gt`Search loaded commits`}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -128,7 +129,7 @@ export function GitHistoryPanel({ threadRef, cwd }: { threadRef: ScopedThreadRef
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={gt("Refresh history")}
+          aria-label={gt`Refresh history`}
           disabled={state.loading}
           onClick={() => load(0)}
         >
@@ -142,7 +143,7 @@ export function GitHistoryPanel({ threadRef, cwd }: { threadRef: ScopedThreadRef
       ) : null}
       {state.commits.length === 0 ? (
         <p className="px-3 py-4 text-center text-xs text-muted-foreground">
-          {state.loading ? gt("Loading history…") : state.error ? null : gt("No commits yet")}
+          {state.loading ? gt`Loading history…` : state.error ? null : gt`No commits yet`}
         </p>
       ) : items.length === 0 ? (
         <p className="px-3 py-4 text-center text-xs text-muted-foreground">
@@ -187,6 +188,7 @@ function HistoryRow({
   selected: boolean;
   onOpen: (sha: string) => void;
 }) {
+  const m = useMessages();
   const graph = rowGraph(row, ROW_HEIGHT);
   const date = new Date(commit.timestamp * 1000);
   const ref = commit.refs.find((candidate) => candidate.kind === "local") ?? commit.refs[0];
@@ -247,7 +249,7 @@ function HistoryRow({
         <span className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
           <span className="min-w-0 flex-1 truncate">{commit.author}</span>
           <time className="shrink-0" dateTime={date.toISOString()}>
-            {formatRelativeTimeLabel(date.toISOString())}
+            {formatRelativeTimeLabel(date.toISOString(), m)}
           </time>
           <span className="shrink-0 font-mono">{commit.shortSha}</span>
         </span>

@@ -1,4 +1,4 @@
-import type { ChatBackgroundEffect } from "@t3tools/contracts";
+import type { ChatBackgroundEffect } from "@t3tools/contracts/settings";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { ChatBackgroundWorkerRequest } from "./chatBackground.worker";
@@ -103,6 +103,7 @@ function renderEffect(source: Blob, effect: ChatBackgroundEffect, light: boolean
         worker.terminate();
         reject(new Error(event.message));
       });
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker takes no origin
       worker.postMessage({ image: source, effect, light } satisfies ChatBackgroundWorkerRequest);
     });
     rendered.set(key, result);

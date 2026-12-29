@@ -1,4 +1,4 @@
-import type { ChatBackgroundEffect } from "@t3tools/contracts";
+import type { ChatBackgroundEffect } from "@t3tools/contracts/settings";
 
 import { useChatBackgroundUrl } from "./chatBackgroundStore";
 

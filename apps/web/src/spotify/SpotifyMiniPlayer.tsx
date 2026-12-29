@@ -63,7 +63,7 @@ export function SpotifyMiniPlayer() {
         onClick={() => {
           setConnecting(true);
           connectSpotify()
-            .catch((error: unknown) => reportError(gt("Could not connect Spotify"), error))
+            .catch((error: unknown) => reportError(gt`Could not connect Spotify`, error))
             .finally(() => setConnecting(false));
         }}
       >
@@ -100,7 +100,7 @@ export function SpotifyMiniPlayer() {
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 text-xs font-medium text-sidebar-foreground">
           {nowPlaying?.isPlaying ? <PlayingBars /> : null}
-          <span className="truncate">{nowPlaying?.title ?? gt("Nothing playing")}</span>
+          <span className="truncate">{nowPlaying?.title ?? gt`Nothing playing`}</span>
         </p>
         <p className="truncate text-xs text-sidebar-muted-foreground">
           {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product name */}
@@ -112,7 +112,7 @@ export function SpotifyMiniPlayer() {
           <Button
             size="icon-xs"
             variant="ghost-muted"
-            aria-label={gt("Previous", { $context: "media control, previous track" })}
+            aria-label={gt({ context: "media control, previous track" })`Previous`}
             onClick={() => control("previous")}
           >
             <SkipBackIcon />
@@ -122,8 +122,8 @@ export function SpotifyMiniPlayer() {
             variant="ghost-muted"
             aria-label={
               nowPlaying.isPlaying
-                ? gt("Pause", { $context: "media control" })
-                : gt("Play", { $context: "media control" })
+                ? gt({ context: "media control" })`Pause`
+                : gt({ context: "media control" })`Play`
             }
             onClick={() => control(nowPlaying.isPlaying ? "pause" : "play")}
           >
@@ -132,7 +132,7 @@ export function SpotifyMiniPlayer() {
           <Button
             size="icon-xs"
             variant="ghost-muted"
-            aria-label={gt("Next", { $context: "media control, next track" })}
+            aria-label={gt({ context: "media control, next track" })`Next`}
             onClick={() => control("next")}
           >
             <SkipForwardIcon />
@@ -143,8 +143,8 @@ export function SpotifyMiniPlayer() {
         <Button
           size="icon-xs"
           variant="ghost-muted"
-          aria-label={gt("Disconnect Spotify")}
-          title={gt("Disconnect Spotify")}
+          aria-label={gt`Disconnect Spotify`}
+          title={gt`Disconnect Spotify`}
           onClick={() => {
             disconnectSpotify();
             setNowPlaying(null);

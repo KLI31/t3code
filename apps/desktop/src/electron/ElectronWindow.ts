@@ -1,10 +1,11 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This desktop-only service resolves its bundled helper beside the Electron entrypoint.
+// oxlint-disable effecttsgo/node-builtin-import -- This desktop-only service resolves its bundled helper beside the Electron entrypoint.
 
 import * as NodePath from "node:path";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -63,6 +64,9 @@ const ElectronWindowCreateOptions = Schema.Struct({
     webviewTag: Schema.NullOr(Schema.Boolean),
   }),
 });
+
+// Normally milliseconds. A hung page never answers, and quitting must not wait for it.
+const MAIN_WINDOW_CLOSE_TIMEOUT = Duration.seconds(1);
 
 const ElectronWindowOperation = Schema.Literals([
   "list-windows",
@@ -127,6 +131,7 @@ export class ElectronWindow extends Context.Service<
     readonly prepareReveal: (window: Electron.BrowserWindow) => Effect.Effect<boolean>;
     readonly reveal: (window: Electron.BrowserWindow) => Effect.Effect<void>;
     readonly sendAll: (channel: string, ...args: readonly unknown[]) => Effect.Effect<void>;
+    /** Closes the app windows first, so their pages can save what they still hold. */
     readonly destroyAll: Effect.Effect<void>;
     readonly syncAllAppearance: <E, R>(
       sync: (
@@ -193,6 +198,19 @@ export const make = Effect.gen(function* () {
   const fromSender = Effect.fn("ElectronWindow.fromSender")(function* (senderId: number) {
     return Option.fromNullishOr(
       (yield* liveAppWindows).find((window) => window.webContents.id === senderId),
+    );
+  });
+
+  // `destroy()` skips `beforeunload`, where the page saves pending drafts.
+  const closeAppWindows = Effect.gen(function* () {
+    yield* Effect.forEach(
+      yield* liveAppWindows,
+      (window) =>
+        Effect.callback<void>((resume) => {
+          window.once("closed", () => resume(Effect.void));
+          window.close();
+        }).pipe(Effect.timeoutOption(MAIN_WINDOW_CLOSE_TIMEOUT)),
+      { concurrency: "unbounded", discard: true },
     );
   });
 
@@ -377,7 +395,10 @@ export const make = Effect.gen(function* () {
         }
       }),
     destroyAll: Effect.gen(function* () {
-      let firstFailure: Cause.Cause<never> | undefined;
+      const closed = yield* Effect.exit(closeAppWindows);
+      let firstFailure: Cause.Cause<never> | undefined = Exit.isFailure(closed)
+        ? closed.cause
+        : undefined;
       for (const window of yield* listWindows) {
         const exit = yield* Effect.exit(
           Effect.try({

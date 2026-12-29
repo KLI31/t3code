@@ -32,7 +32,7 @@ export function WorkspaceSplitMenu() {
           <Toggle
             className="shrink-0 [-webkit-app-region:no-drag]"
             pressed={splitShown}
-            aria-label={gt("Split view")}
+            aria-label={gt`Split view`}
             variant="ghost"
             size="sm"
           />

@@ -1,34 +1,44 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isScratchProject, resolveProjectPathForDispatch } from "./projects.ts";
-
-describe("isScratchProject", () => {
-  it.each([null, undefined])(
-    "recognises a loaded scratch project when its environment offers no available root (%s)",
-    (scratchWorkspaceRoot) => {
-      const project = { workspaceRoot: "/remote/scratch", isScratch: true as const };
-
-      expect(isScratchProject(project, scratchWorkspaceRoot)).toBe(true);
-    },
-  );
-});
+import {
+  hasUnrepresentableProjectPathWhitespace,
+  inferProjectTitleFromPath,
+  resolveProjectPathForDispatch,
+} from "./projects.ts";
 
 describe("resolveProjectPathForDispatch", () => {
-  it("keeps literal backslashes in relative POSIX project paths", () => {
-    expect(resolveProjectPathForDispatch("./docs\\archive", "/workspace/app")).toBe(
-      "/workspace/app/docs\\archive",
+  it("collapses dot segments in a typed absolute path so the project is not named ..", () => {
+    const path = resolveProjectPathForDispatch("/home/me/code/app/..", null, "Linux");
+    expect(path).toBe("/home/me/code");
+    expect(inferProjectTitleFromPath(path)).toBe("code");
+    expect(resolveProjectPathForDispatch("/home/me/./code/../app/", "/workspace", "Linux")).toBe(
+      "/home/me/app",
     );
-    expect(resolveProjectPathForDispatch("./docs\\archive/../other", "/workspace/app")).toBe(
-      "/workspace/app/other",
+    expect(resolveProjectPathForDispatch("C:\\Users\\me\\app\\..", null, "Win32")).toBe(
+      "C:\\Users\\me",
     );
+    expect(resolveProjectPathForDispatch("//server/share/app/..", null, "win32")).toBe(
+      "//server/share",
+    );
+    expect(inferProjectTitleFromPath("//server/share")).toBe("share");
+    expect(resolveProjectPathForDispatch("///home/me/../other", null, "Linux")).toBe("/home/other");
+  });
+});
+
+describe("hasUnrepresentableProjectPathWhitespace", () => {
+  it("rejects paths that would lose whitespace from the final folder name", () => {
+    for (const path of [
+      "/workspace/demo ",
+      "/workspace/demo /",
+      "/workspace/demo /child/..",
+      "demo /.",
+    ]) {
+      expect(hasUnrepresentableProjectPathWhitespace(path, "Linux"), path).toBe(true);
+    }
+    expect(hasUnrepresentableProjectPathWhitespace("./demo /.", "Linux", "/workspace")).toBe(true);
   });
 
-  it("splits relative paths on both slashes and backslashes for Windows bases", () => {
-    expect(resolveProjectPathForDispatch("..\\sibling\\sub", "C:\\workspace\\app")).toBe(
-      "C:\\workspace\\sibling\\sub",
-    );
-    expect(resolveProjectPathForDispatch("./docs/archive", "\\\\server\\share\\app")).toBe(
-      "\\\\server\\share\\app\\docs\\archive",
-    );
+  it("allows a normal folder with a trailing slash and whitespace in a parent folder", () => {
+    expect(hasUnrepresentableProjectPathWhitespace("/workspace/demo /child/", "Linux")).toBe(false);
   });
 });

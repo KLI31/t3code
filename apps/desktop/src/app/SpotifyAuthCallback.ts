@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off - Native loopback helper uses a bounded Node listener.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Native loopback helper uses a bounded Node listener.
 import * as NodeHttp from "node:http";
 
 /** Must match the Redirect URI registered on the Spotify app, byte for byte. */
