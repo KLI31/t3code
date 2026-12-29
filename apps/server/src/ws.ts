@@ -306,6 +306,7 @@ import * as TaskFolders from "./workspace/TaskFolders.ts";
 import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
 import * as NotesService from "./notes/NotesService.ts";
+import * as TodoService from "./todos/TodoService.ts";
 import { readWorkflowScript } from "./orchestration-v2/workflowScriptQuery.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
@@ -3480,6 +3481,7 @@ const layerWsRpc = (
         const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
         const linkPreview = yield* LinkPreview.LinkPreview;
         const notes = yield* NotesService.NotesService;
+        const todos = yield* TodoService.TodoService;
         const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
         const threadSearch = yield* ThreadSearch.ThreadSearch;
 
@@ -4820,6 +4822,10 @@ const layerWsRpc = (
           [WS_METHODS.notesList]: (input) => notes.list(input),
           [WS_METHODS.notesRead]: (input) => notes.read(input),
           [WS_METHODS.notesWrite]: (input) => notes.write(input),
+          [WS_METHODS.todosList]: () => todos.list,
+          [WS_METHODS.todosCreate]: (input) => todos.create(input),
+          [WS_METHODS.todosUpdate]: (input) => todos.update(input),
+          [WS_METHODS.todosDelete]: (input) => todos.remove(input),
           [WS_METHODS.filesystemBrowse]: (input) =>
             workspaceEntries.browse(input).pipe(
               Effect.mapError(

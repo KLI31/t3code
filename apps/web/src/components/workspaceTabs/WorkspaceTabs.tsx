@@ -1,4 +1,4 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopedProjectKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -11,6 +11,7 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   FileCodeIcon,
   MessageSquareIcon,
+  ListTodoIcon,
   NotebookTextIcon,
   PinIcon,
   PlusIcon,
@@ -35,6 +36,7 @@ import {
 
 import { isElectron } from "../../env";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { useSidebarScopedProjectRefs } from "../../hooks/useSidebarScopedProjectRefs";
 import { readNewThreadTarget } from "../../shortcuts/chatRouteCommands";
 import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -52,7 +54,7 @@ import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { ThreadRenameInput } from "../sidebar/SidebarThreadRow";
 import { toastManager } from "../ui/toast";
-import { readThreadShell, useThreadShell } from "../../state/entities";
+import { readThreadShell, useProjectThreadKeys, useThreadShell } from "../../state/entities";
 import { primaryServerProvidersAtom } from "../../state/server";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../../workspaceTitlebar";
@@ -69,6 +71,7 @@ import {
   draftTabKey,
   neighborTabKey,
   parseWorkspaceTab,
+  scopedTabKeys,
   useWorkspaceTabsStore,
   type WorkspaceTab,
   type WorkspaceTabGroup,
@@ -241,6 +244,16 @@ function surfaceOwnerKey(threadRef: ScopedThreadRef): string {
   return draftId && !readThreadShell(threadRef) ? draftTabKey(draftId) : scopedThreadKey(threadRef);
 }
 
+/** The project of a draft tab, or of a file or terminal tab whose thread is still a draft. */
+function draftTabProjectKey(tab: WorkspaceTab): string | null {
+  const drafts = useComposerDraftStore.getState();
+  const session =
+    tab.kind === "draft"
+      ? drafts.getDraftSession(DraftId.make(tab.draftId))
+      : drafts.getDraftSessionByRef(tab.threadRef);
+  return session ? scopedProjectKey(session) : null;
+}
+
 function ThreadTab({
   threadRef,
   rename,
@@ -411,7 +424,9 @@ function TabGroupLabel({
 export function WorkspaceTabs() {
   const navigate = useNavigate();
   const routeTarget = useThreadRouteTarget();
-  const keys = useWorkspaceTabsStore((state) => state.keys);
+  const allKeys = useWorkspaceTabsStore((state) => state.keys);
+  const scopedProjectRefs = useSidebarScopedProjectRefs();
+  const scopedThreadKeys = useProjectThreadKeys(scopedProjectRefs ?? []);
   const surfaceKey = useWorkspaceTabsStore((state) => state.surfaceKey);
   const openTab = useWorkspaceTabsStore((state) => state.open);
   const closeTab = useWorkspaceTabsStore((state) => state.close);
@@ -466,7 +481,9 @@ export function WorkspaceTabs() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the routed thread or draft in the persisted tab store, and leaves a file or terminal tab once another one is routed
   useEffect(() => {
     if (!routedKey) return;
-    const { surfaceKey: shown, keys: openKeys } = useWorkspaceTabsStore.getState();
+    const tabsState = useWorkspaceTabsStore.getState();
+    const shown = tabsState.surfaceKey;
+    const openKeys = tabsState.keys;
     const drafts = useComposerDraftStore.getState();
     // A sent draft's tab becomes its thread's tab; tabs of discarded drafts go away.
     let promotedFrom: string | null = null;
@@ -580,6 +597,20 @@ export function WorkspaceTabs() {
       .finished.then(remove, remove);
   };
 
+  // A project picked in the sidebar narrows the bar to its tabs; the ones on screen stay.
+  const projectScope = scopedProjectRefs && {
+    projectRefs: scopedProjectRefs,
+    threadKeys: scopedThreadKeys,
+  };
+  const keys = scopedTabKeys(
+    allKeys,
+    projectScope,
+    draftTabProjectKey,
+    routedKey,
+    activeKey,
+    splitKey,
+  );
+
   const showThread = useShowThreadInMain();
   const splitShown = splitKey !== null && splitKey !== routedKey;
   const groupById = new Map(groups.map((group) => [group.id, group]));
@@ -620,6 +651,32 @@ export function WorkspaceTabs() {
       if (draftId) showDraft(draftId);
     }
   };
+
+  // Switching projects leaves the other project's tab for this one's last tab, or a new thread in it.
+  const followProjectScope = useEffectEvent(() => {
+    if (!projectScope) return;
+    const inScope = scopedTabKeys(allKeys, projectScope, draftTabProjectKey);
+    if (splitKey && !inScope.includes(splitKey)) closeSplit();
+    if (!routedKey || inScope.includes(routedKey)) return;
+    const next = inScope.findLast((key) => {
+      const kind = parseWorkspaceTab(key)?.kind;
+      return kind === "thread" || kind === "draft";
+    });
+    const nextTab = next ? parseWorkspaceTab(next) : null;
+    if (next && nextTab) select(next, nextTab);
+    else {
+      hideSurface();
+      void navigate({ to: "/" });
+    }
+  });
+  const scopeKey = scopedProjectRefs?.map(scopedProjectKey).join("\n") ?? null;
+  const followedScopeKeyRef = useRef(scopeKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a project switch in the sidebar's store moves the main pane off a tab the new scope hides; a link into another project on mount stays put
+  useEffect(() => {
+    if (followedScopeKeyRef.current === scopeKey) return;
+    followedScopeKeyRef.current = scopeKey;
+    followProjectScope();
+  }, [scopeKey]);
 
   const close = (key: string) => closeTabs([key]);
 
@@ -1008,6 +1065,10 @@ export function WorkspaceTabs() {
           <MenuItem onClick={() => void navigate({ to: "/notes" })}>
             <NotebookTextIcon />
             {gt`Notes`}
+          </MenuItem>
+          <MenuItem onClick={() => void navigate({ to: "/tasks" })}>
+            <ListTodoIcon />
+            {gt`Tasks`}
           </MenuItem>
           {providers.length > 0 ? <MenuSeparator /> : null}
           {providers.map((provider) => (

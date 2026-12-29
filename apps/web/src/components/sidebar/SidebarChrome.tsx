@@ -4,6 +4,7 @@ import {
   ChartNoAxesColumnIcon,
   SettingsIcon,
   GiftIcon,
+  ListTodoIcon,
   StickyNoteIcon,
   ZapIcon,
 } from "lucide-react";
@@ -265,6 +266,18 @@ export function SidebarPrimaryNavItems() {
           <StickyNoteIcon />
           <span>
             <T>Notes</T>
+          </span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          type="button"
+          isActive={pathname.startsWith("/tasks")}
+          onClick={() => go(() => void navigate({ to: "/tasks" }))}
+        >
+          <ListTodoIcon />
+          <span>
+            <T>Tasks</T>
           </span>
         </SidebarMenuButton>
       </SidebarMenuItem>

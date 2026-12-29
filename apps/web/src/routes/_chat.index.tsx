@@ -17,6 +17,7 @@ import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { pickHomeProject } from "../homeDraft";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { readNewThreadTarget } from "../shortcuts/chatRouteCommands";
 import {
   readProject,
   useAllEnvironmentShellsBootstrapped,
@@ -79,13 +80,16 @@ function IndexDraftLanding() {
   const mostRecentProject = waitingForPrimary && !timedOut ? null : homeProject;
   const attempt = startState.retryRequest;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the sidebar's project or the most recent one and navigates to it while still on the index
   useEffect(() => {
     // Starting a draft after the user has left would replace the page they picked.
     if (mostRecentProject === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
       return;
     }
-    const projectRef = scopeProjectRef(mostRecentProject.environmentId, mostRecentProject.id);
+    // The project picked in the sidebar, so closing its last tab stays in it.
+    const projectRef =
+      readNewThreadTarget(null) ??
+      scopeProjectRef(mostRecentProject.environmentId, mostRecentProject.id);
     if (readProject(projectRef) === null) {
       return;
     }

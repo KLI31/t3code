@@ -92,6 +92,13 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("lets thread readers list tasks and only operators change them", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.todosList)).toBe(AuthOrchestrationReadScope);
+    for (const method of [WS_METHODS.todosCreate, WS_METHODS.todosUpdate, WS_METHODS.todosDelete]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+  });
+
   it("still lets readers load settings the way installed Swift clients ask", () => {
     expect(requiredScopeForRpcMethod("server.getSettings")).toBe(AuthOrchestrationReadScope);
   });

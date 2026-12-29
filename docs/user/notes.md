@@ -8,10 +8,12 @@ To turn it on, choose **Notes** in the sidebar and pick the folder with
 **Choose folder** on desktop, or set **Settings → General → Notes → Notes vault
 folder** to the vault's path on that machine, such as `~/Obsidian/Vault`.
 
-Use **+** to create a note; type a name such as `Ideas` or `Projects/Plan`, and
-the `.md` file is created in the vault. The pencil edits a note, and
-<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd> saves it. **Add to chat** attaches
-the note to the open thread's composer so the agent gets it as context.
+Use the new-note button, type a title such as `Ideas` or `Projects/Plan`, and
+press <kbd>Enter</kbd>. The title becomes the file's name, the `.md` file is
+created in the vault, and you can start writing. Notes save as you type; the
+pencil, or a double-click, edits a note again, and **Done** or
+<kbd>Esc</kbd> returns to reading it. **Add to chat** attaches the note to the
+open thread's composer so the agent gets it as context.
 
 Search matches note names, folders, and note text. The list shows the 500 most
 recently changed notes, so search to find older ones. Hidden folders such as

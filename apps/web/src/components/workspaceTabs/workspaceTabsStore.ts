@@ -1,11 +1,16 @@
-import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
+  parseScopedThreadKey,
+  scopedProjectKey,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { randomUUID } from "../../lib/utils";
 
-const MAX_TABS = 12;
+// ponytail: one cap across projects; the bar shows a project's share. Count per project if one crowds out another.
+export const MAX_TABS = 30;
 const SEPARATOR = "\u001f";
 
 /** A top-level tab: a thread, an unsent draft, or a file or terminal that belongs to a thread. */
@@ -39,6 +44,35 @@ export function parseWorkspaceTab(key: string): WorkspaceTab | null {
   if (kind === "file") return { kind, threadRef, path: value };
   if (kind === "terminal") return { kind, threadRef, terminalId: value };
   return null;
+}
+
+/** The projects whose tabs the bar shows. */
+export interface TabProjectScope {
+  readonly projectRefs: ReadonlyArray<ScopedProjectRef>;
+  /** `environmentId:threadId` keys of their threads. */
+  readonly threadKeys: ReadonlySet<string>;
+}
+
+/**
+ * The open tabs of the scoped projects, in order, plus `keep` (the tabs on screen).
+ * `draftProjectKey` places a draft, or a file or terminal of a draft not sent yet.
+ */
+export function scopedTabKeys(
+  keys: ReadonlyArray<string>,
+  scope: TabProjectScope | null,
+  draftProjectKey: (tab: WorkspaceTab) => string | null,
+  ...keep: ReadonlyArray<string | null>
+): ReadonlyArray<string> {
+  if (scope === null) return keys;
+  const projectKeys = new Set(scope.projectRefs.map(scopedProjectKey));
+  return keys.filter((key) => {
+    if (keep.includes(key)) return true;
+    const tab = parseWorkspaceTab(key);
+    if (!tab) return false;
+    if (tab.kind !== "draft" && scope.threadKeys.has(scopedThreadKey(tab.threadRef))) return true;
+    const projectKey = draftProjectKey(tab);
+    return projectKey !== null && projectKeys.has(projectKey);
+  });
 }
 
 export type WorkspaceSplitDirection = "right" | "down";

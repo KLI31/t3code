@@ -1,4 +1,4 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedProjectKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useNavigate } from "@tanstack/react-router";
@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useSidebarScopedProjectRefs } from "../../hooks/useSidebarScopedProjectRefs";
 import { useVisibleThreadShells } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { PULL_REQUEST_STATE_PRESENTATION, PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -66,7 +67,13 @@ export function DraftDashboard() {
   const navigate = useNavigate();
   const gt = useGT();
   const m = useMessages();
-  const threads = useVisibleThreadShells();
+  const allThreads = useVisibleThreadShells();
+  const scopedProjectRefs = useSidebarScopedProjectRefs();
+  const scopedProjectKeys = scopedProjectRefs && new Set(scopedProjectRefs.map(scopedProjectKey));
+  // Follows the project picked in the sidebar, like the thread list and the tab bar.
+  const threads = scopedProjectKeys
+    ? allThreads.filter((thread) => scopedProjectKeys.has(scopedProjectKey(thread)))
+    : allThreads;
   const nowMs = Date.parse(useNowMinute());
   const data = deriveDraftDashboard(threads, nowMs);
   if (data.recent.length === 0) return null;

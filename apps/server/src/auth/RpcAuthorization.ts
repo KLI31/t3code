@@ -224,6 +224,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.notesList]: AuthFilesystemReadScope,
   [WS_METHODS.notesRead]: AuthFilesystemReadScope,
   [WS_METHODS.notesWrite]: AuthFilesystemWriteScope,
+  // Writes come from CLIENT_GUARDED_RPC_SCOPES; the list is task titles, read like threads.
+  [WS_METHODS.todosList]: AuthOrchestrationReadScope,
   [WS_METHODS.agentSessionsScan]: AuthOrchestrationReadScope,
   [WS_METHODS.agentSessionsImport]: AuthOrchestrationOperateScope,
   [WS_METHODS.assetsCreateUrl]: AuthOrchestrationReadScope,

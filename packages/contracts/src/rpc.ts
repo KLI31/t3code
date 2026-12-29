@@ -555,6 +555,16 @@ import {
   NotesWriteInput,
   NotesWriteResult,
 } from "./notes.ts";
+import {
+  Todo,
+  TodosCreateInput,
+  TodosDeleteInput,
+  TodosDeleteResult,
+  TodosError,
+  TodosListInput,
+  TodosListResult,
+  TodosUpdateInput,
+} from "./todo.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
 
 export const WS_METHODS = {
@@ -583,6 +593,10 @@ export const WS_METHODS = {
   notesList: "notes.list",
   notesRead: "notes.read",
   notesWrite: "notes.write",
+  todosList: "todos.list",
+  todosCreate: "todos.create",
+  todosUpdate: "todos.update",
+  todosDelete: "todos.delete",
   agentSessionsScan: "agentSessions.scan",
   agentSessionsImport: "agentSessions.import",
   assetsCreateUrl: "assets.createUrl",
@@ -1972,6 +1986,30 @@ const WsNotesWriteRpc = Rpc.make(WS_METHODS.notesWrite, {
   error: Schema.Union([NotesError, EnvironmentAuthorizationError]),
 });
 
+const WsTodosListRpc = Rpc.make(WS_METHODS.todosList, {
+  payload: TodosListInput,
+  success: TodosListResult,
+  error: Schema.Union([TodosError, EnvironmentAuthorizationError]),
+});
+
+const WsTodosCreateRpc = Rpc.make(WS_METHODS.todosCreate, {
+  payload: TodosCreateInput,
+  success: Todo,
+  error: Schema.Union([TodosError, EnvironmentAuthorizationError]),
+});
+
+const WsTodosUpdateRpc = Rpc.make(WS_METHODS.todosUpdate, {
+  payload: TodosUpdateInput,
+  success: Todo,
+  error: Schema.Union([TodosError, EnvironmentAuthorizationError]),
+});
+
+const WsTodosDeleteRpc = Rpc.make(WS_METHODS.todosDelete, {
+  payload: TodosDeleteInput,
+  success: TodosDeleteResult,
+  error: Schema.Union([TodosError, EnvironmentAuthorizationError]),
+});
+
 const WsFilesystemBrowseRpc = Rpc.make(WS_METHODS.filesystemBrowse, {
   payload: FilesystemBrowseInput,
   success: FilesystemBrowseResult,
@@ -3054,6 +3092,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsNotesListRpc,
   WsNotesReadRpc,
   WsNotesWriteRpc,
+  WsTodosListRpc,
+  WsTodosCreateRpc,
+  WsTodosUpdateRpc,
+  WsTodosDeleteRpc,
   WsAgentSessionsScanRpc,
   WsAgentSessionsImportRpc,
   WsAssetsCreateUrlRpc,

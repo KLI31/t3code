@@ -21,9 +21,12 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import {
   arrayElementsEqual,
+  parseProjectRefCollectionKey,
   parseThreadKey,
+  projectRefCollectionKey,
   threadKey,
 } from "@t3tools/client-runtime/state/entities";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, NodeId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadIssueLink } from "@t3tools/contracts/issue";
@@ -226,6 +229,31 @@ export function useThreadShell(ref: ScopedThreadRef | null): EnvironmentThreadSh
   return useAtomValue(
     ref === null ? EMPTY_THREAD_SHELL_ATOM : environmentThreadShells.threadShellAtom(ref),
   );
+}
+
+// Reads only each environment's refs by project, so streaming ticks never reach the reader.
+const projectThreadKeysAtomFamily = Atom.family((key: string) => {
+  const projectRefs = parseProjectRefCollectionKey(key);
+  let previous: ReadonlySet<string> = new Set();
+  return Atom.make((get) => {
+    const next = new Set<string>();
+    for (const projectRef of projectRefs) {
+      const refs = get(
+        environmentThreadShells.environmentThreadRefsByProjectAtom(projectRef.environmentId),
+      ).get(projectRef.projectId);
+      for (const ref of refs ?? []) next.add(scopedThreadKey(ref));
+    }
+    if (next.size === previous.size && [...next].every((entry) => previous.has(entry))) {
+      return previous;
+    }
+    previous = next;
+    return next;
+  }).pipe(Atom.withLabel(`web-project-thread-keys:${key}`));
+});
+
+/** `environmentId:threadId` keys of the projects' threads. */
+export function useProjectThreadKeys(refs: ReadonlyArray<ScopedProjectRef>): ReadonlySet<string> {
+  return useAtomValue(projectThreadKeysAtomFamily(projectRefCollectionKey(refs)));
 }
 
 /** The shell without its streaming timestamps; see quietThreadShellAtom. */

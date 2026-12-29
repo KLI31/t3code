@@ -84,6 +84,8 @@ On web and desktop, set **Settings → General → Project order** to **Manual**
 
 Right-click a tab and choose **Add to new group** to start a group, or add it to an existing group from the same menu. Click a group's label to collapse or expand it; the tab you are on stays visible either way. Right-click the label to rename the group, change its color, ungroup it, or close every tab in it. Drag the label to move the whole group. Dragging a tab onto a grouped tab or onto the label moves it into that group, and dragging it out takes it out. Pinned tabs cannot be grouped. Each window and browser keeps its own tabs.
 
+Picking a project in the sidebar narrows the top bar to that project's tabs, and the activity under the composer of a new thread to that project's threads. If the thread on screen belongs to another project, the main view moves to that project's last tab, or to a new thread in it. Pick **All projects** again to see every tab.
+
 On desktop, **File → New Window** (`mod+shift+n`) opens another window on the same threads. Launching the app again, or choosing **New Window** from its taskbar or launcher menu on Windows and Linux, does the same.
 
 ## Settle, snooze, and archive
